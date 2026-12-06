@@ -1,4 +1,4 @@
-/* ==========================================================================
+/* ===================================================================
    Marco común – Copeba Tickets (menú lateral, barra móvil, encabezados, Inicio)
    Mismos colores y tipografía que el login (login-copeba.css).
    Se carga después de la plantilla StartUI y la sobrescribe donde hace falta.
@@ -346,7 +346,7 @@ body.with-side-menu .section-header .breadcrumb { margin: 4px 0 0; padding: 0; b
     .cp-kpi-num { font-size: 26px; }
 }
 
-/* ==========================================================================
+/* ===================================================================
    Formularios (reutilizables en cualquier pantalla)
    ========================================================================== */
 .cp-encabezado-nota { margin: 0; font-size: 12.5px; color: var(--cp-texto-suave); }
@@ -440,7 +440,7 @@ select.cp-control {
     .cp-acciones .cp-btn { flex: 1; justify-content: center; }
 }
 
-/* ==========================================================================
+/* ===================================================================
    Detalle del ticket
    ========================================================================== */
 .cp-encabezado-ticket { align-items: center; }
@@ -529,7 +529,7 @@ select.cp-control {
     .cp-encabezado-acciones { justify-content: flex-start; width: 100%; }
 }
 
-/* ==========================================================================
+/* ===================================================================
    Mantenimiento (usuarios, áreas): tablas, etiquetas y ventanas <dialog>
    ========================================================================== */
 .cp-der { text-align: right; }
@@ -589,7 +589,7 @@ body.cp-con-dialogo::after { content: ""; position: fixed; inset: 0; background:
 .cp-temporal code { font-family: var(--cp-mono); font-size: 24px; font-weight: 700; letter-spacing: .08em; color: var(--cp-verde-oscuro); background: none; padding: 0; }
 .cp-temporal-pasos { font-size: 12.5px; }
 
-/* ==========================================================================
+/* ===================================================================
    Listados (Copeba.listado): encabezado, pestañas, buscador, paginación
    ========================================================================== */
 .cp-listado { margin-bottom: 28px; overflow: hidden; }
@@ -675,7 +675,7 @@ input[type="search"].cp-control { box-sizing: border-box; -webkit-appearance: no
 .cp-icono-btn:hover { border-color: var(--cp-verde-oscuro); color: var(--cp-verde-oscuro); background: var(--cp-verde-suave); }
 .cp-icono-btn.peligro:hover { border-color: var(--cp-rojo); color: var(--cp-rojo); background: var(--cp-rojo-suave); }
 
-/* ==========================================================================
+/* ===================================================================
    Reportes: período, indicadores y gráficas (HTML/CSS)
    Series: azul #355f9a (Recibidos) y verde #2e9e5b (Resueltos), validadas CVD.
    ========================================================================== */
@@ -932,6 +932,9 @@ th[aria-sort="ascending"] .cp-orden, th[aria-sort="descending"] .cp-orden { colo
 @media (min-width: 1200px) { .cp-mi-dia.tres { grid-template-columns: repeat(3, 1fr); } }
 .cp-paginas { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #f0ece3; font-size: 12px; color: var(--cp-texto-suave); }
 .cp-paginas[hidden] { display: none; }
+/* En la paginación, desactivado = no hay más páginas (no "cargando"): cursor normal y sin resaltar */
+.cp-paginas .cp-btn[disabled] { cursor: default; opacity: .45; }
+.cp-paginas .cp-btn[disabled]:hover { border-color: var(--cp-borde); color: inherit; }
 .cp-paginado > [hidden] { display: none !important; }
 .cp-plan-tickets + .cp-paginas { margin-bottom: 14px; }
 .cp-plan-nota-texto { display: block; white-space: pre-line; max-width: 520px; }
@@ -960,3 +963,10 @@ a, a:hover, a:focus, .cp-link, .cp-link:hover { text-decoration: none !important
 .sweet-alert .animateErrorIcon, .sweet-alert .animateXMark { animation-duration: .25s !important; }
 .sweet-alert .sa-icon.sa-success.animate::after { animation: none !important; }
 .sweet-alert .pulseWarning, .sweet-alert .pulseWarningIns { animation: none !important; }
+
+/* Inicio: botón Actualizar junto a la hora de la última carga */
+.cp-actualizar { display: flex; align-items: center; gap: 12px; }
+.cp-btn-actualizar { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; font-size: 13px; background: var(--cp-amarillo); color: var(--cp-azul); border: 1px solid #e6d900; }
+.cp-btn-actualizar:hover { background: #fff; color: var(--cp-azul); border-color: var(--cp-azul); }
+.cp-btn-actualizar:disabled { opacity: .7; cursor: wait; }
+.cp-ver[data-tarea] { cursor: pointer; }
