@@ -63,6 +63,17 @@ $(function () {
         ({ editar: abrirArea, miembros: verMiembros, eliminar: eliminar })[$(this).data('accion')](id);
     });
     $('dialog').on('click', '[data-cerrar]', function () { this.closest('dialog').close(); });
+
+    /* Código de agencia: forma el usuario de las cuentas nuevas (cp01rdta) */
+    $('#sedes').on('click', '.cp-sede-codigo', function () {
+        var id = Number($(this).data('sede'));
+        var s = datos.sedes.filter(function (x) { return Number(x.sede_id) === id; })[0];
+        if (!s) { return; }
+        Copeba.pedirTexto('Código de agencia de "' + s.sede_nom + '"', 'Ej. 01', function (valor) {
+            Copeba.enviar('../../controller/area.php?op=guardar_codigo_sede', { sede_id: id, sede_codigo: $.trim(valor) }, 'No se pudo guardar el código.')
+                .done(function (r) { s.sede_codigo = r.sede_codigo; pintarSedes(); Copeba.exito('Código guardado.'); });
+        });
+    });
 });
 
 function cargar() {
@@ -106,7 +117,10 @@ function pintarSedes() {
         var lugar = [s.sede_municipio, s.sede_departamento].filter(Boolean).join(', ');
         $s.append($('<li>').append(
             $('<div>').append($('<strong>').text(s.sede_nom), $('<small class="cp-suave cp-bloque">').text(lugar || 'Ubicación por completar')),
-            $('<span class="cp-chip">').text(tipos[s.sede_tipo] || s.sede_tipo)
+            $('<span class="cp-chip">').text(tipos[s.sede_tipo] || s.sede_tipo),
+            $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico cp-sede-codigo">')
+                .attr({ 'data-sede': s.sede_id, title: 'Código de agencia para los usuarios (cp + código + iniciales)' })
+                .text(s.sede_codigo ? 'Código ' + s.sede_codigo : 'Poner código')
         ));
     });
 }

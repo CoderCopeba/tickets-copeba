@@ -46,7 +46,7 @@ $(function () {
         } },
         { titulo: 'Creado', clase: 'cp-mono', orden: function (t) { return t.fecha; }, render: function (t) { return Copeba.fecha(t.fecha); } },
         { titulo: '', clase: 'cp-der', render: function (t) {
-            return $('<a class="cp-ver">').attr({ href: '../DetalleTicket/?ID=' + encodeURIComponent(t.id), title: 'Ver ticket', 'aria-label': 'Ver ticket ' + Copeba.folio(t.id) }).html(OJO);
+            return $('<a class="cp-ver">').attr({ href: '../DetalleTicket/?ID=' + encodeURIComponent(t.id), 'data-ticket': t.id, title: 'Ver resumen', 'aria-label': 'Ver ticket ' + Copeba.folio(t.id) }).html(OJO);
         } }
     ];
     if (atiende) {
@@ -78,12 +78,14 @@ $(function () {
     });
     cargar();
 
+    /* El ojo abre el resumen compartido (Copeba.resumenTicket, en public/js/copeba.js) */
+    $('dialog').on('click', '[data-cerrar]', function () { this.closest('dialog').close(); });
+
     if (atiende) {
         $.post('../../controller/usuario.php?op=combo', function (html) { $('#usu_asig').html(html); });
         $('#lista_tickets').on('click', '[data-asignar]', function () { abrirAsignar(Number($(this).data('asignar'))); });
         $('#lista_tickets').on('click', '[data-reabrir]', function () { reabrir(Number($(this).data('reabrir'))); });
         $('#asignar_form').on('submit', asignar);
-        $('dialog').on('click', '[data-cerrar]', function () { this.closest('dialog').close(); });
     }
 });
 
@@ -104,10 +106,8 @@ function abrirAsignar(id) {
 function asignar(e) {
     e.preventDefault();
     if (!$('#usu_asig').val()) { Copeba.aviso('Elige el técnico.'); return; }
-    var tick_id = $('#tick_id').val();
     Copeba.enviar('../../controller/ticket.php?op=asignar', new FormData($('#asignar_form')[0]), 'No se pudo asignar.')
         .done(function () {
-            $.post('../../controller/email.php?op=ticket_asignado', { tick_id: tick_id });
             Copeba.dialogo('dlg_asignar', false);
             cargar();
             Copeba.exito('Ticket asignado.');

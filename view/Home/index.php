@@ -17,7 +17,7 @@
     <?php require_once("../MainHead/head.php");?>
     <title>Copeba · Inicio</title>
 </head>
-<body class="with-side-menu"<?php if ($bienvenida) { ?> data-bienvenida="<?php echo e($_SESSION["usu_nom"] ?? ""); ?>"<?php } ?>>
+<body class="with-side-menu"<?php if ($bienvenida) { ?> data-bienvenida="<?php echo e(nombre_saludo()); ?>"<?php } ?>>
     <?php require_once("../MainHeader/header.php");?>
     <?php require_once("../MainNav/nav.php");?>
 
@@ -38,7 +38,7 @@
             <?php if ($vista === "usuario") { ?>
             <section class="cp-tarjeta cp-bienvenida">
                 <div>
-                    <h2>Hola, <?php echo e($_SESSION["usu_nom"] ?? ""); ?></h2>
+                    <h2>Hola, <?php echo e(nombre_saludo()); ?></h2>
                     <p>¿Tienes un problema con tu equipo o necesitas un servicio? Repórtalo y te atendemos.</p>
                 </div>
                 <a href="../NuevoTicket/" class="cp-btn">Reportar un problema</a>

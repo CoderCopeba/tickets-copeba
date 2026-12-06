@@ -5,6 +5,8 @@
     require_once("../../models/Prioridad.php");
     $categorias  = (new Categoria())->get_categoria();
     $prioridades = (new Prioridad())->listar();
+    /* Informática puede registrar el ticket a petición de otra persona */
+    $personas = es_soporte() ? (new Usuario())->directorio() : array();
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -36,6 +38,25 @@
                     </div>
 
                     <!-- El creador del ticket lo toma el servidor de la sesión -->
+                    <?php if (es_soporte()) { ?>
+                    <!-- Solo Informática: tickets que alguien pidió por teléfono o en persona -->
+                    <div class="cp-campos-2 cp-peticion">
+                        <div class="cp-campo">
+                            <span class="cp-etiqueta">Creado por</span>
+                            <p class="cp-control cp-solo-lectura"><?php echo e(trim(($_SESSION["usu_nom"] ?? "")." ".($_SESSION["usu_ape"] ?? ""))); ?></p>
+                        </div>
+                        <div class="cp-campo">
+                            <label for="peticion_usu_id">A petición de</label>
+                            <select class="cp-control" id="peticion_usu_id" name="peticion_usu_id">
+                                <option value=""></option>
+                                <?php foreach ($personas as $p) { if ((int)$p["usu_id"] === usuario_actual_id()) { continue; } ?>
+                                <option value="<?php echo (int)$p["usu_id"]; ?>"><?php echo e(trim($p["usu_nom"]." ".$p["usu_ape"])." · ".$p["usu_usuario"]); ?></option>
+                                <?php } ?>
+                            </select>
+                            <small class="cp-ayuda">Déjalo vacío si el ticket es tuyo. Si alguien te lo pidió, el ticket queda a su nombre: lo verá en su lista y recibirá los avisos.</small>
+                        </div>
+                    </div>
+                    <?php } ?>
                     <div class="cp-campo">
                         <label for="tick_titulo">Título del problema o solicitud</label>
                         <input type="text" class="cp-control" id="tick_titulo" name="tick_titulo" maxlength="250"

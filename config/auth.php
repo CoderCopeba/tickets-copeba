@@ -64,6 +64,30 @@ function cuenta_sesion(){
     return $cuenta;
 }
 
+/* Cómo saludar a la persona: su nombre preferido o, si no tiene, su primer nombre */
+function nombre_saludo(){
+    $c = cuenta_sesion();
+    if ($c !== null && trim((string)$c["usu_nom_pref"]) !== "") { return trim($c["usu_nom_pref"]); }
+    return trim(strtok((string)($_SESSION["usu_nom"] ?? ""), " "));
+}
+
+/* Tema elegido en "Mi perfil": "claro", "oscuro", "azul", "morado", "oceano" o "blanco" */
+function tema_actual(){
+    $c = cuenta_sesion();
+    return ($c !== null && in_array($c["usu_tema"], array("oscuro", "azul", "morado", "oceano", "blanco"), true)) ? $c["usu_tema"] : "claro";
+}
+
+/* URL de la foto de la persona en sesión (o null): lleva la versión para la caché */
+/* ¿El tema es oscuro? (activa las reglas comunes html[data-oscuro]) */
+function tema_es_oscuro($tema){
+    return in_array($tema, array("oscuro", "azul", "morado", "oceano"), true);
+}
+
+function foto_actual(){
+    $c = cuenta_sesion();
+    return ($c !== null && $c["usu_foto"]) ? "../../controller/perfil.php?op=foto&id=".usuario_actual_id()."&v=".$c["usu_foto"] : null;
+}
+
 function rol_nombre($rol_id){
     switch ((int)$rol_id){
         case ROL_COLABORADOR: return "Colaborador";
@@ -185,6 +209,7 @@ function operacion_de_lectura(){
         "cuenta.php"  => array("volver"),
         "tarea.php"   => array("lista", "personas", "detalle"),
         "plan.php"    => array("rango", "equipo_rango", "ver_plan", "tickets", "notas"),
+        "perfil.php"  => array("ver", "foto"),
     );
     $archivo = basename($_SERVER["SCRIPT_NAME"] ?? "");
     $op = (string)($_GET["op"] ?? "");

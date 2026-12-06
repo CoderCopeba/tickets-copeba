@@ -442,10 +442,71 @@ var Copeba = (function ($) {
 
     $(function () { $('input[type="date"]').each(function () { calendario(this); }); });
 
+    /* ---------- Resumen de un ticket en ventana ----------
+       Copeba.resumenTicket(id) muestra lo esencial sin salir de la pantalla; "Ver detalles"
+       lleva a la página completa. Cualquier ojo (a.cp-ver) que apunte a DetalleTicket lo usa
+       solo; Ctrl+clic o clic central siguen abriendo la página completa en otra pestaña. */
+    var resumenActual = 0;
+    function resumenTicket(id) {
+        id = Number(id);
+        if (!id) { return; }
+        resumenActual = id;
+        var d = document.getElementById('dlg_resumen_ticket');
+        if (!d) {
+            $('body').append(
+                '<dialog class="cp-dialogo cp-dialogo-ancho" id="dlg_resumen_ticket" aria-labelledby="rt_titulo">' +
+                '<header><h2 id="rt_titulo"></h2><p id="rt_folio" class="cp-mono"></p></header>' +
+                '<div class="cp-dialogo-cuerpo"><dl class="cp-resumen-datos" id="rt_datos"></dl>' +
+                '<h3 class="cp-resumen-sub">Descripción</h3><div class="cp-resumen-texto" id="rt_descripcion"></div></div>' +
+                '<footer><button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cerrar</button>' +
+                '<a class="cp-btn cp-btn-primario" id="rt_ir" href="#">Ver detalles</a></footer></dialog>');
+            d = document.getElementById('dlg_resumen_ticket');
+            $(d).on('click', '[data-cerrar]', function () { d.close(); });
+        }
+        var ruta = '../DetalleTicket/?ID=' + encodeURIComponent(id);
+        $('#rt_titulo').text('Ticket ' + folio(id));
+        $('#rt_folio').text(folio(id));
+        $('#rt_datos').empty();
+        $('#rt_descripcion').text('Cargando…').addClass('cp-suave');
+        $('#rt_ir').attr('href', ruta);
+        dialogo('dlg_resumen_ticket');
+
+        $.post('../../controller/ticket.php?op=detalle', { tick_id: id }).done(function (r) {
+            if (resumenActual !== id) { return; }               /* ya se abrió otro */
+            r = leer(r);
+            var t = r && r.ticket;
+            if (!t) { $('#rt_descripcion').text('No se pudo cargar el ticket.'); return; }
+            var vencido = t.estado !== 'Cerrado' && r.ahora && t.sla_limite && r.ahora > t.sla_limite;
+            $('#rt_titulo').text(t.titulo);
+            var $d = $('#rt_datos').empty();
+            function dato(nombre, valor) { $d.append($('<dt>').text(nombre), $('<dd>').append(valor)); }
+            dato('Estado', estado(t.estado, vencido));
+            dato('Urgencia', $('<span class="cp-prioridad">').addClass('p' + t.prio_id).text(t.prioridad));
+            dato('Categoría', document.createTextNode(t.categoria || '—'));
+            dato('Solicitante', $('<span>').text(t.solicitante || '—')
+                .append(t.solicitante_usuario ? $('<span class="cp-usuario-acceso">').text(t.solicitante_usuario) : null));
+            if (t.creado_por) { dato('Creado por', document.createTextNode(t.creado_por)); }
+            dato('Técnico', document.createTextNode(t.asignado || 'Sin asignar'));
+            dato('Creado', document.createTextNode(fecha(t.fecha) + ' ' + hora(t.fecha)));
+            $('#rt_descripcion').removeClass('cp-suave').html(t.html || '');   /* filtrado por html_limpio() en el servidor */
+        }).fail(function (x) {
+            if (resumenActual !== id) { return; }
+            $('#rt_descripcion').text((leer(x.responseText) || {}).message || 'No se pudo cargar el ticket.');
+        });
+    }
+    $(document).on('click', 'a.cp-ver[href*="DetalleTicket/?ID="]', function (e) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) { return; }
+        var m = /[?&]ID=(\d+)/.exec(this.getAttribute('href') || '');
+        if (!m) { return; }
+        e.preventDefault();
+        resumenTicket(m[1]);
+    });
+
     return {
         exito: exito, aviso: aviso, error: error, confirmar: confirmar, pedirTexto: pedirTexto, dialogo: dialogo,
         leer: leer, enviar: enviar,
         editor: editor, calendario: calendario, paginar: paginar,
-        param: param, folio: folio, fecha: fecha, hora: hora, iniciales: iniciales, estado: estado
+        param: param, folio: folio, fecha: fecha, hora: hora, iniciales: iniciales, estado: estado,
+        resumenTicket: resumenTicket
     };
 })(jQuery);

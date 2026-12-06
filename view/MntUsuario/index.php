@@ -33,22 +33,32 @@
             <header><h2 id="dlg_usuario_titulo">Nuevo usuario</h2></header>
             <div class="cp-dialogo-cuerpo">
                 <input type="hidden" id="usu_id" name="usu_id">
-                <div class="cp-campos-2">
-                    <div class="cp-campo"><label for="usu_nom">Nombre</label><input class="cp-control" id="usu_nom" name="usu_nom" maxlength="150" required></div>
-                    <div class="cp-campo"><label for="usu_ape">Apellido</label><input class="cp-control" id="usu_ape" name="usu_ape" maxlength="150" required></div>
+                <!-- Nombre por partes: el sistema arma el usuario (cp + agencia + iniciales).
+                     Se guardan juntos en usu_nom / usu_ape (campos ocultos). -->
+                <input type="hidden" id="usu_nom" name="usu_nom">
+                <input type="hidden" id="usu_ape" name="usu_ape">
+                <div class="cp-campos-3">
+                    <div class="cp-campo"><label for="nom_1">Primer nombre</label><input class="cp-control" id="nom_1" maxlength="70" placeholder="Ej. Juan" autocomplete="off" required></div>
+                    <div class="cp-campo"><label for="nom_2">Segundo nombre</label><input class="cp-control" id="nom_2" maxlength="78" placeholder="Ej. Carlos" autocomplete="off"></div>
+                    <div class="cp-campo"><label for="nom_3">Tercer nombre</label><input class="cp-control" id="nom_3" maxlength="50" placeholder="Ej. Antonio" autocomplete="off"></div>
                 </div>
                 <div class="cp-campos-2">
-                    <div class="cp-campo">
-                        <label for="usu_usuario">Usuario</label>
-                        <input class="cp-control" id="usu_usuario" name="usu_usuario" maxlength="30" placeholder="ej. jperez" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-                    </div>
-                    <div class="cp-campo"><label for="usu_correo">Correo</label><input type="email" class="cp-control" id="usu_correo" name="usu_correo" maxlength="150" required></div>
+                    <div class="cp-campo"><label for="ape_1">Primer apellido</label><input class="cp-control" id="ape_1" maxlength="70" placeholder="Ej. García" autocomplete="off" required></div>
+                    <div class="cp-campo"><label for="ape_2">Segundo apellido</label><input class="cp-control" id="ape_2" maxlength="78" placeholder="Ej. López" autocomplete="off"></div>
                 </div>
                 <div class="cp-campos-2">
                     <div class="cp-campo">
                         <label for="sede_id">Agencia / sede</label>
                         <select class="cp-control" id="sede_id" name="sede_id"></select>
                     </div>
+                    <div class="cp-campo">
+                        <label for="usu_usuario">Usuario</label>
+                        <input class="cp-control cp-mono" id="usu_usuario" name="usu_usuario" maxlength="30" placeholder="Se forma solo" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+                        <small class="cp-ayuda" id="usu_usuario_ayuda">Completa nombres, apellidos y agencia: el usuario se arma solo.</small>
+                    </div>
+                </div>
+                <div class="cp-campos-2">
+                    <div class="cp-campo"><label for="usu_correo">Correo</label><input type="email" class="cp-control" id="usu_correo" name="usu_correo" maxlength="150" required></div>
                     <div class="cp-campo">
                         <label for="rol_id">Tipo de cuenta</label>
                         <select class="cp-control" id="rol_id" name="rol_id">

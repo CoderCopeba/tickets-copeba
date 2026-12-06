@@ -30,7 +30,7 @@
     </header>
 
     <main class="cp-main">
-        <form class="cp-card" id="frm_pass" novalidate>
+        <form data-min="<?php echo (int)Usuario::PASS_MINIMO; ?>" class="cp-card" id="frm_pass" novalidate>
             <div class="cp-distintivo">
                 <img src="<?php echo recurso("public/img/copeba/distintivo-copeba.png"); ?>" alt="">
             </div>
@@ -63,7 +63,7 @@
             </ul>
 
             <button type="submit" class="cp-boton" id="btn_guardar">Guardar y entrar</button>
-            <p class="cp-modal-nota" style="text-align:center;margin-top:14px">
+            <p class="cp-modal-nota cp-nota-centro">
                 <a class="cp-link" href="../Logout/logout.php">Cancelar y cerrar sesión</a>
             </p>
         </form>
@@ -74,64 +74,6 @@
         <span class="cp-mono">Soporte TI</span>
     </footer>
 
-<script>
-(function () {
-    var MIN = <?php echo (int)Usuario::PASS_MINIMO; ?>;
-    var nueva = document.getElementById('pass_nueva');
-    var repetir = document.getElementById('pass_repetir');
-    var alerta = document.getElementById('alerta');
-    var boton = document.getElementById('btn_guardar');
-
-    function revisar() {
-        var largo = nueva.value.length >= MIN;
-        var igual = nueva.value !== '' && nueva.value === repetir.value;
-        document.querySelector('[data-regla="largo"]').classList.toggle('ok', largo);
-        document.querySelector('[data-regla="igual"]').classList.toggle('ok', igual);
-        return largo && igual;
-    }
-    function mostrar(texto) { alerta.textContent = texto; alerta.hidden = false; }
-
-    /* Ojo: mostrar u ocultar lo que se escribe */
-    document.querySelectorAll('[data-ver]').forEach(function (b) {
-        b.addEventListener('click', function () {
-            var i = document.getElementById(b.getAttribute('data-ver'));
-            var ver = i.type === 'password';
-            i.type = ver ? 'text' : 'password';
-            b.setAttribute('aria-pressed', ver ? 'true' : 'false');
-            b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
-            b.style.color = ver ? 'var(--verde-oscuro)' : '';
-            i.focus();
-        });
-    });
-    nueva.addEventListener('input', revisar);
-    repetir.addEventListener('input', revisar);
-
-    document.getElementById('frm_pass').addEventListener('submit', function (e) {
-        e.preventDefault();
-        alerta.hidden = true;
-        if (!revisar()) {
-            mostrar(nueva.value.length < MIN ? 'La contraseña debe tener al menos ' + MIN + ' caracteres.' : 'Las dos contraseñas no coinciden.');
-            return;
-        }
-        boton.disabled = true;
-        var datos = new FormData();
-        datos.append('pass_nueva', nueva.value);
-        datos.append('pass_repetir', repetir.value);
-        fetch('../../controller/cuenta.php?op=crear_pass', {
-            method: 'POST',
-            body: datos,
-            credentials: 'same-origin',
-            headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content }
-        }).then(function (r) { return r.json(); }).then(function (r) {
-            if (r && r.status === 'ok') { window.location.href = '../Home/'; return; }
-            mostrar((r && r.message) || 'No se pudo guardar la contraseña.');
-            boton.disabled = false;
-        }).catch(function () {
-            mostrar('No se pudo conectar. Inténtalo de nuevo.');
-            boton.disabled = false;
-        });
-    });
-})();
-</script>
+<script src="<?php echo recurso("view/CambiarPass/cambiarpass.js"); ?>"></script>
 </body>
 </html>

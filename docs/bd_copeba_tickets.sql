@@ -150,12 +150,14 @@ DROP TABLE IF EXISTS `tm_sede`;
 CREATE TABLE `tm_sede` (
   `sede_id` int NOT NULL AUTO_INCREMENT,
   `sede_nom` varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+  `sede_codigo` varchar(4) DEFAULT NULL,
   `sede_tipo` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT 'agencia',
   `sede_municipio` varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL,
   `sede_departamento` varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL,
   `est` int NOT NULL DEFAULT '1',
   PRIMARY KEY (`sede_id`),
-  UNIQUE KEY `uq_tm_sede_nom` (`sede_nom`)
+  UNIQUE KEY `uq_tm_sede_nom` (`sede_nom`),
+  UNIQUE KEY `uq_tm_sede_codigo` (`sede_codigo`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `tm_ticket`;
@@ -164,6 +166,7 @@ DROP TABLE IF EXISTS `tm_ticket`;
 CREATE TABLE `tm_ticket` (
   `tick_id` int NOT NULL AUTO_INCREMENT,
   `usu_id` int NOT NULL,
+  `usu_crea` int DEFAULT NULL,
   `cat_id` int NOT NULL,
   `prio_id` int NOT NULL DEFAULT '2',
   `area_id` int DEFAULT NULL,
@@ -183,9 +186,11 @@ CREATE TABLE `tm_ticket` (
   KEY `ix_tm_ticket_area` (`area_id`),
   KEY `ix_tm_ticket_sede` (`sede_id`),
   KEY `ix_tm_ticket_fechas` (`fech_crea`,`fech_cierre`),
+  KEY `ix_tm_ticket_usu_crea` (`usu_crea`),
   CONSTRAINT `fk_tm_ticket_area` FOREIGN KEY (`area_id`) REFERENCES `tm_area` (`area_id`),
   CONSTRAINT `fk_tm_ticket_prioridad` FOREIGN KEY (`prio_id`) REFERENCES `tm_prioridad` (`prio_id`),
-  CONSTRAINT `fk_tm_ticket_sede` FOREIGN KEY (`sede_id`) REFERENCES `tm_sede` (`sede_id`)
+  CONSTRAINT `fk_tm_ticket_sede` FOREIGN KEY (`sede_id`) REFERENCES `tm_sede` (`sede_id`),
+  CONSTRAINT `fk_tm_ticket_usu_crea` FOREIGN KEY (`usu_crea`) REFERENCES `tm_usuario` (`usu_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `tm_usuario`;
@@ -195,8 +200,15 @@ CREATE TABLE `tm_usuario` (
   `usu_id` int NOT NULL AUTO_INCREMENT,
   `usu_nom` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL,
   `usu_ape` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL,
+  `usu_nom_pref` varchar(60) DEFAULT NULL,
+  `usu_foto` varchar(80) DEFAULT NULL,
+  `usu_foto_img` mediumblob DEFAULT NULL,
   `usu_usuario` varchar(30) NOT NULL,
   `usu_correo` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+  `usu_correo_personal` varchar(150) DEFAULT NULL,
+  `usu_telefono` varchar(30) DEFAULT NULL,
+  `usu_tema` varchar(10) NOT NULL DEFAULT 'claro',
+  `usu_inicio` varchar(30) DEFAULT NULL,
   `usu_pass` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
   `usu_pass_temporal` tinyint NOT NULL DEFAULT '0',
   `usu_pass_expira` datetime DEFAULT NULL,

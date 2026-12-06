@@ -26,8 +26,7 @@
         </div>
     </div>
 
-    <?php if ($soporte) { ?>
-    <!-- Asignar a un técnico (el servidor vuelve a comprobar el permiso) -->
+    <?php if ($soporte) { ?>    <!-- Asignar a un técnico (el servidor vuelve a comprobar el permiso) -->
     <dialog class="cp-dialogo" id="dlg_asignar" aria-labelledby="dlg_asignar_titulo">
         <form id="asignar_form" method="dialog" novalidate>
             <header><h2 id="dlg_asignar_titulo">Asignar ticket</h2><p id="dlg_asignar_ticket"></p></header>

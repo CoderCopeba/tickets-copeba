@@ -5,6 +5,7 @@
 <meta http-equiv="x-ua-compatible" content="ie=edge">
 <link rel="icon" type="image/png" href="../../public/img/copeba/distintivo-copeba.png">
 <meta name="csrf-token" content="<?php echo e(csrf_token()); ?>">
+<?php if (tema_actual() !== "claro") { ?><script>document.documentElement.setAttribute('data-tema', '<?php echo e(tema_actual()); ?>'); <?php if (tema_es_oscuro(tema_actual())) { ?>document.documentElement.setAttribute('data-oscuro', '');<?php } ?></script><?php } ?>
 
 <link rel="stylesheet" href="../../public/css/separate/vendor/fancybox.min.css">
 <link rel="stylesheet" href="../../public/css/separate/pages/activity.min.css">

@@ -105,6 +105,18 @@
             echo json_encode(array("status" => "ok", "usu_id" => (int)$usu_id));
             break;
 
+        /* Usuario sugerido para un alta: cp + código de la agencia + iniciales (ej. cp01rdta) */
+        case "sugerir_usuario":
+            requiere_rol(array(ROL_ADMIN));
+            $sede_id = (int)($_POST["sede_id"] ?? 0);
+            $sugerido = $usuario->sugerir_usuario($sede_id, (string)($_POST["usu_nom"] ?? ""), (string)($_POST["usu_ape"] ?? ""));
+            $aviso = "";
+            if ($sugerido === "" && $sede_id > 0 && trim((string)($_POST["usu_nom"] ?? "")) !== ""){
+                $aviso = "Esta sede aún no tiene código de agencia: ponlo en Áreas y sedes.";
+            }
+            echo json_encode(array("status" => "ok", "usuario" => $sugerido, "aviso" => $aviso));
+            break;
+
         /* Lista para la tabla: texto plano; la vista lo pinta con .text() */
         case "listar":
             requiere_rol(array(ROL_ADMIN));

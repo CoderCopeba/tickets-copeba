@@ -80,63 +80,51 @@
             return (int)$stmt->fetchColumn() > 0;
         }
 
-        public function login(){
-            $conectar=parent::conexion();
-            parent::set_names();
-            if(isset($_POST["enviar"])){
-                $usu_usuario = self::normalizar_usuario($_POST["usu_usuario"] ?? "");
-                $pass = (string)($_POST["usu_pass"] ?? "");
-                if($usu_usuario === "" || $pass === ""){
-                    header("Location:".Conectar::ruta()."index.php?m=2");
-					exit();
-                }
-
-                /* Demasiados intentos fallidos: bloqueo temporal */
-                if (login_bloqueado($usu_usuario)){
-                    header("Location:".Conectar::ruta()."index.php?m=3");
-                    exit();
-                }
-
-                /* El rol se lee de la base de datos, no del formulario */
-                $sql = "SELECT usu_id, usu_nom, usu_ape, rol_id, usu_pass, usu_pass_temporal,
-                               (usu_pass_expira IS NOT NULL AND usu_pass_expira < now()) AS vencida
-                        FROM tm_usuario WHERE usu_usuario=? and est=1";
-                $stmt=$conectar->prepare($sql);
-                $stmt->bindValue(1, $usu_usuario);
-                $stmt->execute();
-                $fila = $stmt->fetch(PDO::FETCH_ASSOC);
-
-                if (is_array($fila)){
-                    $ok = $this->verificar_pass_usuario($fila["usu_id"], $pass, $fila["usu_pass"]);
-                } else {
-                    /* mismo coste que un login real, para no revelar qué usuarios existen */
-                    password_verify($pass, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT));
-                    $ok = false;
-                }
-
-                /* Temporal vencida: no sirve, hay que pedir otra a Informática */
-                if ($ok && (int)$fila["usu_pass_temporal"] === 1 && (int)$fila["vencida"] === 1){
-                    header("Location:".Conectar::ruta()."index.php?m=5");
-                    exit();
-                }
-
-                if ($ok){
-                    login_exito($usu_usuario);
-                    session_regenerate_id(true);
-                    $_SESSION["usu_id"]=(int)$fila["usu_id"];
-                    $_SESSION["usu_nom"]=$fila["usu_nom"];
-                    $_SESSION["usu_ape"]=$fila["usu_ape"];
-                    $_SESSION["rol_id"]=(int)$fila["rol_id"];
-                    $_SESSION["bienvenida"]=true;   /* el Inicio muestra la animación de éxito una sola vez */
-                    /* Con temporal: primero debe crear su propia contraseña */
-                    $destino = (int)$fila["usu_pass_temporal"] === 1 ? "view/CambiarPass/" : "view/Home/";
-                    header("Location:".Conectar::ruta().$destino);
-                    exit();
-                }
-                login_fallo($usu_usuario);
-                header("Location:".Conectar::ruta()."index.php?m=1");
-                exit();
+        /* Verifica usuario y contraseña. No toca la sesión ni redirige (eso es del
+           controlador, index.php). Devuelve array("resultado" => ..., "cuenta" => fila|null):
+             "vacio"     faltan datos            "bloqueado" demasiados intentos
+             "vencida"   temporal vencida        "fallo"     usuario o contraseña incorrectos
+             "ok"        credenciales válidas (cuenta trae usu_id, usu_nom, usu_ape, rol_id, usu_pass_temporal) */
+        public function autenticar($usu_usuario, $pass){
+            $usu_usuario = self::normalizar_usuario($usu_usuario);
+            $pass = (string)$pass;
+            if ($usu_usuario === "" || $pass === ""){
+                return array("resultado" => "vacio", "cuenta" => null);
             }
+            /* Demasiados intentos fallidos: bloqueo temporal */
+            if (login_bloqueado($usu_usuario)){
+                return array("resultado" => "bloqueado", "cuenta" => null);
+            }
+
+            $conectar = parent::conexion();
+            /* El rol se lee de la base de datos, no del formulario */
+            $sql = "SELECT usu_id, usu_nom, usu_ape, rol_id, usu_pass, usu_pass_temporal, usu_inicio,
+                           (usu_pass_expira IS NOT NULL AND usu_pass_expira < now()) AS vencida
+                    FROM tm_usuario WHERE usu_usuario=? and est=1";
+            $stmt = $conectar->prepare($sql);
+            $stmt->bindValue(1, $usu_usuario);
+            $stmt->execute();
+            $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (is_array($fila)){
+                $ok = $this->verificar_pass_usuario($fila["usu_id"], $pass, $fila["usu_pass"]);
+            } else {
+                /* mismo coste que un login real, para no revelar qué usuarios existen */
+                password_verify($pass, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT));
+                $ok = false;
+            }
+
+            if (!$ok){
+                login_fallo($usu_usuario);
+                return array("resultado" => "fallo", "cuenta" => null);
+            }
+            /* Temporal vencida: no sirve, hay que pedir otra a Informática */
+            if ((int)$fila["usu_pass_temporal"] === 1 && (int)$fila["vencida"] === 1){
+                return array("resultado" => "vencida", "cuenta" => null);
+            }
+            login_exito($usu_usuario);
+            unset($fila["usu_pass"], $fila["vencida"]);
+            return array("resultado" => "ok", "cuenta" => $fila);
         }
 
         public function insert_usuario($usu_nom,$usu_ape,$usu_usuario,$usu_correo,$usu_pass,$rol_id){
@@ -238,6 +226,7 @@
         public function cuenta_activa($usu_id, $area_reportes = ""){
             $sql = parent::conexion()->prepare("
                 SELECT u.rol_id, u.usu_nom, u.usu_ape, u.usu_pass_temporal,
+                       u.usu_usuario, u.usu_nom_pref, u.usu_foto, u.usu_tema, u.usu_inicio,
                        EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
                               WHERE au.usu_id = u.usu_id AND au.est = 1 AND a.est = 1 AND a.area_atiende = 1) AS atiende,
                        EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
@@ -251,6 +240,104 @@
             $f["atiende"] = (int)$f["atiende"] === 1;
             $f["responsable_reportes"] = (int)$f["responsable_reportes"] === 1;
             return $f;
+        }
+
+        /* ===================== Perfil propio ===================== */
+        const TEMAS   = array("claro", "oscuro", "azul", "morado", "oceano", "blanco");
+        /* Pantalla inicial al entrar: carpeta de view/ => texto */
+        const INICIOS = array("Home" => "Inicio", "ConsultarTicket" => "Tickets", "NuevoTicket" => "Nuevo ticket",
+                              "Tareas" => "Tareas", "Planificacion" => "Planificación");
+
+        /* Datos del perfil para la pantalla "Mi perfil" (sin la contraseña ni la foto en sí) */
+        public function perfil($usu_id){
+            $sql = parent::conexion()->prepare("
+                SELECT usu_id, usu_nom, usu_ape, usu_usuario, usu_correo, usu_nom_pref, usu_foto,
+                       usu_correo_personal, usu_telefono, usu_tema, usu_inicio
+                FROM tm_usuario WHERE usu_id = ? AND est = 1");
+            $sql->execute(array((int)$usu_id));
+            $f = $sql->fetch(PDO::FETCH_ASSOC);
+            return $f ?: null;
+        }
+
+        public function guardar_identidad($usu_id, $nom_pref){
+            $sql = parent::conexion()->prepare("UPDATE tm_usuario SET usu_nom_pref = ?, fech_modi = now() WHERE usu_id = ?");
+            return $sql->execute(array($nom_pref !== "" ? $nom_pref : null, (int)$usu_id));
+        }
+
+        public function guardar_contacto($usu_id, $correo_personal, $telefono){
+            $sql = parent::conexion()->prepare("UPDATE tm_usuario SET usu_correo_personal = ?, usu_telefono = ?, fech_modi = now() WHERE usu_id = ?");
+            return $sql->execute(array($correo_personal !== "" ? $correo_personal : null, $telefono !== "" ? $telefono : null, (int)$usu_id));
+        }
+
+        public function guardar_apariencia($usu_id, $tema, $inicio){
+            $tema   = in_array($tema, self::TEMAS, true) ? $tema : "claro";
+            $inicio = array_key_exists($inicio, self::INICIOS) ? $inicio : null;
+            $sql = parent::conexion()->prepare("UPDATE tm_usuario SET usu_tema = ?, usu_inicio = ? WHERE usu_id = ?");
+            return $sql->execute(array($tema, $inicio, (int)$usu_id));
+        }
+
+        /* Foto: JPEG ya reducido (bytes) o null para quitarla. usu_foto = versión para la caché */
+        public function guardar_foto($usu_id, $jpeg){
+            $sql = parent::conexion()->prepare("UPDATE tm_usuario SET usu_foto_img = ?, usu_foto = ? WHERE usu_id = ?");
+            $sql->bindValue(1, $jpeg, $jpeg === null ? PDO::PARAM_NULL : PDO::PARAM_LOB);
+            $sql->bindValue(2, $jpeg === null ? null : date("YmdHis"));
+            $sql->bindValue(3, (int)$usu_id, PDO::PARAM_INT);
+            return $sql->execute();
+        }
+
+        public function foto($usu_id){
+            $sql = parent::conexion()->prepare("SELECT usu_foto_img FROM tm_usuario WHERE usu_id = ? AND usu_foto_img IS NOT NULL");
+            $sql->execute(array((int)$usu_id));
+            $b = $sql->fetchColumn();
+            return $b === false ? null : $b;
+        }
+
+        /* ===================== Usuario con formato cp + agencia + iniciales ===================== */
+        /* Iniciales de cada nombre y apellido, sin acentos: "Rosa Dalia" "Tzul Ajanel" -> "rdta".
+           Se omiten partículas (de, del, la, los, y). */
+        public static function iniciales_usuario($nombres, $apellidos){
+            $texto = mb_strtolower(trim($nombres." ".$apellidos), "UTF-8");
+            $texto = strtr($texto, array("á"=>"a","é"=>"e","í"=>"i","ó"=>"o","ú"=>"u","ü"=>"u","ñ"=>"n"));
+            $ini = "";
+            foreach (preg_split('/\s+/', $texto) as $p){
+                if ($p === "" || in_array($p, array("de", "del", "la", "las", "los", "y"), true)) { continue; }
+                if (preg_match('/[a-z]/', $p, $m)) { $ini .= $m[0]; }
+            }
+            return $ini;
+        }
+
+        /* Sugerencia libre: cp01rdta; si ya existe, cp01rdta2, cp01rdta3…
+           Devuelve "" si la sede no tiene código o no hay iniciales. */
+        public function sugerir_usuario($sede_id, $nombres, $apellidos){
+            $cn = parent::conexion();
+            $sql = $cn->prepare("SELECT sede_codigo FROM tm_sede WHERE sede_id = ? AND est = 1");
+            $sql->execute(array((int)$sede_id));
+            $codigo = (string)$sql->fetchColumn();
+            $ini = self::iniciales_usuario($nombres, $apellidos);
+            if ($codigo === "" || $ini === "") { return ""; }
+            $base = substr("cp".$codigo.$ini, 0, 27);
+            /* Una sola consulta: todos los usuarios que empiezan igual */
+            $sql = $cn->prepare("SELECT usu_usuario FROM tm_usuario WHERE usu_usuario LIKE ?");
+            $sql->execute(array($base."%"));
+            $usados = array_flip($sql->fetchAll(PDO::FETCH_COLUMN));
+            if (!isset($usados[$base])) { return $base; }
+            for ($n = 2; $n < 100; $n++){
+                if (!isset($usados[$base.$n])) { return $base.$n; }
+            }
+            return "";
+        }
+
+        /* Personas activas para elegir (p. ej. "a petición de"): nombre completo y usuario */
+        public function directorio(){
+            return parent::conexion()->query("SELECT usu_id, usu_nom, usu_ape, usu_usuario FROM tm_usuario
+                                              WHERE est = 1 ORDER BY usu_nom, usu_ape")->fetchAll(PDO::FETCH_ASSOC);
+        }
+
+        /* ¿Existe y está activa? */
+        public function activo($usu_id){
+            $sql = parent::conexion()->prepare("SELECT COUNT(*) FROM tm_usuario WHERE usu_id = ? AND est = 1");
+            $sql->execute(array((int)$usu_id));
+            return (int)$sql->fetchColumn() > 0;
         }
 
         public function set_sede($usu_id, $sede_id){
