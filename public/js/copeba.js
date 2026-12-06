@@ -24,7 +24,7 @@ var Copeba = (function ($) {
             title: titulo || '¡Listo!',
             text: texto || '',
             type: 'success',
-            timer: 1000,
+            timer: 700,
             showConfirmButton: false,
             allowOutsideClick: true
         });

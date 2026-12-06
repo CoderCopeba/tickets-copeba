@@ -952,3 +952,11 @@ th[aria-sort="ascending"] .cp-orden, th[aria-sort="descending"] .cp-orden { colo
 /* Regla del sistema: ningún enlace subrayado. Lo que lleva a otra página va como
    botón o flecha (.cp-btn, .cp-ver), nunca como nombre subrayado. */
 a, a:hover, a:focus, .cp-link, .cp-link:hover { text-decoration: none !important; }
+
+/* ---------- SweetAlert más rápido: animaciones de entrada, salida e iconos acortadas ---------- */
+.sweet-alert.showSweetAlert { animation-duration: .12s !important; }
+.sweet-alert.hideSweetAlert { animation-duration: .08s !important; }
+.sweet-alert .animateSuccessTip, .sweet-alert .animateSuccessLong { animation-duration: .35s !important; }
+.sweet-alert .animateErrorIcon, .sweet-alert .animateXMark { animation-duration: .25s !important; }
+.sweet-alert .sa-icon.sa-success.animate::after { animation: none !important; }
+.sweet-alert .pulseWarning, .sweet-alert .pulseWarningIns { animation: none !important; }

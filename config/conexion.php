@@ -37,6 +37,8 @@
 				$opciones = array(
 					PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
 					PDO::ATTR_EMULATE_PREPARES => false,   /* consultas preparadas reales en MySQL */
+					/* Sin internet: falla en 8 s con un aviso claro en vez de quedarse cargando */
+					PDO::ATTR_TIMEOUT => 8,
 				);
 				/* Base en la nube (p. ej. TiDB Cloud): conexión cifrada TLS verificando el certificado.
 				   DB_SSL=1 y DB_SSL_CA = ruta del archivo de certificados raíz (cacert.pem). */
@@ -51,12 +53,19 @@
 					$opciones[PDO::ATTR_PERSISTENT] = true;
 				}
 
-				$conectar = $this->dbh = new PDO(
-					"mysql:host=" . $dbHost . ";port=" . $dbPort . ";dbname=" . $dbName . ";charset=utf8mb4",
-					$dbUser,
-					$dbPassword,
-					$opciones
-				);
+				$dsn = "mysql:host=" . $dbHost . ";port=" . $dbPort . ";dbname=" . $dbName . ";charset=utf8mb4";
+				try {
+					$conectar = @new PDO($dsn, $dbUser, $dbPassword, $opciones);   /* el aviso va al registro abajo */
+				} catch (PDOException $e) {
+					/* La conexión reutilizada pudo haberla cerrado el servidor por estar inactiva
+					   (TiDB Cloud lo hace tras un rato sin uso: "SSL: ... interrupción de una conexión
+					   existente"). En ese caso se abre una nueva una sola vez, sin mostrar error. */
+					if (empty($opciones[PDO::ATTR_PERSISTENT])) { throw $e; }
+					error_log("Conexión reutilizada cerrada por el servidor; se abre una nueva: ".$e->getMessage());
+					$opciones[PDO::ATTR_PERSISTENT] = false;
+					$conectar = new PDO($dsn, $dbUser, $dbPassword, $opciones);
+				}
+				$this->dbh = $conectar;
 				self::$pdo = $conectar;
 				return $conectar;
 			} catch (Exception $e) {
