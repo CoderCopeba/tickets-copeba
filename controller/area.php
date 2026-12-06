@@ -35,6 +35,24 @@
             ));
             break;
 
+        /* Código oficial de una agencia: forma el usuario cp + código + iniciales */
+        case "guardar_codigo_sede":
+            requiere_rol(array(ROL_ADMIN));
+            $sede_id = (int)($_POST["sede_id"] ?? 0);
+            $codigo  = trim((string)($_POST["sede_codigo"] ?? ""));
+            if (!$area->existe("tm_sede", $sede_id)){
+                echo json_encode(array("status" => "error", "message" => "Sede no válida.")); break;
+            }
+            if ($codigo !== "" && !preg_match('/^[0-9]{1,3}$/', $codigo)){
+                echo json_encode(array("status" => "error", "message" => "El código son solo números (ej. 01).")); break;
+            }
+            if ($codigo !== "") { $codigo = str_pad($codigo, 2, "0", STR_PAD_LEFT); }
+            if (!$area->guardar_codigo_sede($sede_id, $codigo)){
+                echo json_encode(array("status" => "error", "message" => "El código ".$codigo." ya lo tiene otra sede.")); break;
+            }
+            echo json_encode(array("status" => "ok", "sede_codigo" => $codigo));
+            break;
+
         case "guardar_area":
             requiere_rol(array(ROL_ADMIN));
             $d = array(

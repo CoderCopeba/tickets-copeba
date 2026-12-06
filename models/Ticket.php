@@ -2,11 +2,12 @@
     class Ticket extends Conectar{
 
         /* $area_id / $sede_id: de dónde sale el ticket (foto del área del solicitante al crearlo) */
-        public function insert_ticket($usu_id,$cat_id,$tick_titulo,$tick_descrip,$prio_id = 2,$area_id = null,$sede_id = null){
+        /* $usu_id = dueño (quien lo pide). $usu_crea = quien lo registró si fue Informática a petición de otra persona (null = el mismo dueño) */
+        public function insert_ticket($usu_id,$cat_id,$tick_titulo,$tick_descrip,$prio_id = 2,$area_id = null,$sede_id = null,$usu_crea = null){
             $conectar= parent::conexion();
-            $sql=$conectar->prepare("INSERT INTO tm_ticket (usu_id,cat_id,prio_id,area_id,sede_id,tick_titulo,tick_descrip,tick_estado,fech_crea,usu_asig,fech_asig,est)
-                                     VALUES (?,?,?,?,?,?,?,'Abierto',now(),NULL,NULL,1)");
-            $sql->execute(array((int)$usu_id, (int)$cat_id, (int)$prio_id,
+            $sql=$conectar->prepare("INSERT INTO tm_ticket (usu_id,usu_crea,cat_id,prio_id,area_id,sede_id,tick_titulo,tick_descrip,tick_estado,fech_crea,usu_asig,fech_asig,est)
+                                     VALUES (?,?,?,?,?,?,?,?,'Abierto',now(),NULL,NULL,1)");
+            $sql->execute(array((int)$usu_id, $usu_crea ? (int)$usu_crea : null, (int)$cat_id, (int)$prio_id,
                                 $area_id ? (int)$area_id : null, $sede_id ? (int)$sede_id : null,
                                 $tick_titulo, $tick_descrip));
 
@@ -34,13 +35,15 @@
                 SELECT t.tick_id, t.tick_titulo, t.tick_estado, t.fech_crea, t.fech_asig, t.usu_asig,
                        c.cat_nom, p.prio_id, p.prio_nom,
                        (t.tick_estado <> 'Cerrado' AND now() > t.fech_crea + INTERVAL p.prio_sla_horas HOUR) AS vencido,
-                       TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS solicitante,
-                       TRIM(CONCAT(COALESCE(a.usu_nom, ''), ' ', COALESCE(a.usu_ape, ''))) AS asignado
+                       TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS solicitante, u.usu_usuario AS solicitante_usuario,
+                       TRIM(CONCAT(COALESCE(a.usu_nom, ''), ' ', COALESCE(a.usu_ape, ''))) AS asignado,
+                       TRIM(CONCAT(COALESCE(cr.usu_nom, ''), ' ', COALESCE(cr.usu_ape, ''))) AS creado_por
                 FROM tm_ticket t
                 INNER JOIN tm_categoria c ON c.cat_id = t.cat_id
                 INNER JOIN tm_prioridad p ON p.prio_id = t.prio_id
                 INNER JOIN tm_usuario u ON u.usu_id = t.usu_id
                 LEFT JOIN tm_usuario a ON a.usu_id = t.usu_asig
+                LEFT JOIN tm_usuario cr ON cr.usu_id = t.usu_crea
                 WHERE t.est = 1".($usu_id === null ? "" : " AND t.usu_id = ?")."
                 ORDER BY t.tick_id DESC");
             $sql->execute($usu_id === null ? array() : array((int)$usu_id));
@@ -124,8 +127,9 @@
                        t.fech_crea, t.usu_asig, t.fech_asig,
                        c.cat_nom,
                        p.prio_id, p.prio_nom, p.prio_sla_horas,
-                       u.usu_nom, u.usu_ape, u.usu_correo,
+                       u.usu_nom, u.usu_ape, u.usu_correo, u.usu_usuario,
                        a.usu_nom AS asig_nom, a.usu_ape AS asig_ape,
+                       t.usu_crea, cr.usu_nom AS crea_nom, cr.usu_ape AS crea_ape, cr.usu_usuario AS crea_usuario,
                        (SELECT MAX(d.fech_crea) FROM td_ticketdetalle d
                          WHERE d.tick_id = t.tick_id AND d.tickd_tipo = 'evento'
                            AND d.tickd_descrip LIKE 'Ticket cerrado%') AS fech_cierre
@@ -134,6 +138,7 @@
                 INNER JOIN tm_prioridad p ON p.prio_id = t.prio_id
                 INNER JOIN tm_usuario u ON u.usu_id = t.usu_id
                 LEFT JOIN tm_usuario a ON a.usu_id = t.usu_asig
+                LEFT JOIN tm_usuario cr ON cr.usu_id = t.usu_crea
                 WHERE t.tick_id = ? AND t.est = 1");
             $sql->execute(array((int)$tick_id));
             $fila = $sql->fetch(PDO::FETCH_ASSOC);

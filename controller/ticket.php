@@ -167,10 +167,31 @@
                 break;
             }
 
-            /* 2) Crear ticket: el creador SIEMPRE es el usuario de la sesión */
-            $origen = $area->area_principal(usuario_actual_id());
-            $datos=$ticket->insert_ticket(usuario_actual_id(), $cat_id, $tick_titulo, $tick_descrip, $prio_id,
-                                          $origen["area_id"] ?? null, $origen["sede_id"] ?? null);
+            /* 2) Crear ticket. Normalmente el dueño es quien está en sesión.
+                  Informática puede registrarlo "a petición de" otra persona (llamó o no pudo
+                  enviarlo): el dueño es esa persona y queda anotado quién lo registró. */
+            $duenio = usuario_actual_id();
+            $registra = null;
+            $peticion = (int)($_POST["peticion_usu_id"] ?? 0);
+            if ($peticion > 0 && $peticion !== usuario_actual_id()){
+                if (!es_soporte()){
+                    auth_denegar(403, "ajax", "Solo Informática puede crear tickets a petición de otra persona.");
+                }
+                if (!$usuario->activo($peticion)){
+                    echo json_encode(array("error" => "La persona que lo pidió no existe o está inactiva."));
+                    break;
+                }
+                $duenio = $peticion;
+                $registra = usuario_actual_id();
+            }
+            $origen = $area->area_principal($duenio);
+            $datos=$ticket->insert_ticket($duenio, $cat_id, $tick_titulo, $tick_descrip, $prio_id,
+                                          $origen["area_id"] ?? null, $origen["sede_id"] ?? null, $registra);
+            if ($registra !== null && is_array($datos) && count($datos) > 0){
+                $quien = $usuario->get_usuario_x_id($duenio);
+                $ticket->insert_evento((int)$datos[0]["tick_id"], usuario_actual_id(),
+                    "Ticket registrado por ".nombre_sesion()." a petición de ".trim(($quien[0]["usu_nom"] ?? "")." ".($quien[0]["usu_ape"] ?? "")));
+            }
 
             /* 3) Guardar adjuntos */
             if (is_array($datos) && count($datos) > 0){
@@ -227,6 +248,9 @@
                     "sla_limite"    => date("Y-m-d H:i:s", $limite),
                     "fech_cierre"   => $t["fech_cierre"],
                     "solicitante"   => trim($t["usu_nom"]." ".$t["usu_ape"]),
+                    "solicitante_usuario" => $t["usu_usuario"],
+                    "creado_por"    => $t["usu_crea"] ? trim($t["crea_nom"]." ".$t["crea_ape"]) : null,
+                    "creado_por_usuario" => $t["usu_crea"] ? $t["crea_usuario"] : null,
                     "asignado"      => $t["usu_asig"] ? trim($t["asig_nom"]." ".$t["asig_ape"]) : null,
                     "asignado_a_mi" => (int)$t["usu_asig"] === usuario_actual_id(),
                     "docs"          => $docs["ticket"],
@@ -363,6 +387,8 @@
                     "fecha"       => $r["fech_crea"],
                     "fech_asig"   => $r["fech_asig"],
                     "solicitante" => $r["solicitante"],
+                    "solicitante_usuario" => $r["solicitante_usuario"],
+                    "creado_por"  => $r["creado_por"],
                     "asignado"    => $r["usu_asig"] ? $r["asignado"] : "",
                     "mio"         => (int)$r["usu_asig"] === usuario_actual_id(),
                 );

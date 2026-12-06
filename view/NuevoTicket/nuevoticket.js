@@ -5,6 +5,11 @@ var ADJUNTO_PERMITIDOS = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xl
 var adjuntos = [];
 
 $(function () {
+    /* "A petición de" (solo Informática): buscador de personas */
+    if ($('#peticion_usu_id').length) {
+        $('#peticion_usu_id').select2({ width: '100%', placeholder: '', allowClear: true, language: { noResults: function () { return 'Sin resultados'; } } });
+    }
+
     Copeba.editor('#tick_descrip', 160, {
         barra: 'simple',
         ayuda: 'Describe qué ocurrió, desde cuándo sucede y si aparece algún código de error...'
@@ -78,6 +83,7 @@ function tieneDatos() {
 
 function limpiar() {
     $('#ticket_form')[0].reset();
+    $('#peticion_usu_id').val('').trigger('change');
     $('#tick_descrip').summernote('reset');
     adjuntos = [];
     pintarArchivos();

@@ -75,8 +75,9 @@ function pintar(r) {
 
     /* Solicitud original */
     $('#lbl_iniciales').text(Copeba.iniciales(t.solicitante));
-    $('#lbl_solicitante').text(t.solicitante);
-    $('#lbl_reportado').text('Reportado el ' + Copeba.fecha(t.fecha) + ' a las ' + Copeba.hora(t.fecha));
+    $('#lbl_solicitante').text(t.solicitante).append(t.solicitante_usuario ? $('<span class="cp-usuario-acceso">').text(t.solicitante_usuario) : null);
+    $('#lbl_reportado').text((t.creado_por ? 'Registrado por ' + t.creado_por + ' a petición de esta persona · ' : 'Reportado ')
+        + 'el ' + Copeba.fecha(t.fecha) + ' a las ' + Copeba.hora(t.fecha));
     $('#lbl_descripcion').html(t.html);
     pintarDocs($('#docs_ticket'), t.docs);
 

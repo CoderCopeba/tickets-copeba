@@ -18,7 +18,8 @@
             $_SESSION["rol_id"]     = (int)$c["rol_id"];
             $_SESSION["bienvenida"] = true;   /* el Inicio muestra la animación de éxito una sola vez */
             /* Con temporal: primero debe crear su propia contraseña */
-            $destino = (int)$c["usu_pass_temporal"] === 1 ? "view/CambiarPass/" : "view/Home/";
+            $inicio  = array_key_exists((string)$c["usu_inicio"], Usuario::INICIOS) ? $c["usu_inicio"] : "Home";   /* elegida en Mi perfil */
+            $destino = (int)$c["usu_pass_temporal"] === 1 ? "view/CambiarPass/" : "view/".$inicio."/";
             header("Location:".Conectar::ruta().$destino);
             exit();
         }

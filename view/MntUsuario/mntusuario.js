@@ -10,8 +10,10 @@ $(function () {
         var areas = catalogos.areas.map(function (a) {
             return { area_id: a.area_id, nombre: (a.padre_nom ? a.padre_nom + ' › ' : '') + a.area_nom + (a.area_estado === 'planificada' ? ' (planificada)' : '') };
         });
-        llenarSelect('#sede_id', catalogos.sedes, 'sede_id', 'sede_nom', 'Elige la agencia o sede');
-        llenarSelect('#m_sede', catalogos.sedes, 'sede_id', 'sede_nom');
+        /* Sedes en orden de agencia, con su código delante: "05 · Agencia Totonicapán Central" */
+        var sedes = catalogos.sedes.map(function (s) { return { sede_id: s.sede_id, nombre: (s.sede_codigo ? s.sede_codigo + ' · ' : '') + s.sede_nom }; });
+        llenarSelect('#sede_id', sedes, 'sede_id', 'nombre', 'Elige la agencia o sede');
+        llenarSelect('#m_sede', sedes, 'sede_id', 'nombre');
         llenarSelect('#m_funcion', catalogos.funciones, 'fun_id', 'fun_nom');
         llenarSelect('#m_area', areas, 'area_id', 'nombre');
         llenarSelect('#area_id', areas, 'area_id', 'nombre', 'Elige el área');
@@ -117,6 +119,8 @@ function botonIcono(accion, id, texto, icono, peligro) {
 function abrirUsuario(id) {
     $('#usuario_form')[0].reset();
     $('#usu_id').val('');
+    usuarioManual = false;
+    $('#usu_usuario_ayuda').text(id ? 'Con este usuario entra al sistema.' : 'Se forma solo: cp + código de la agencia + iniciales.').removeClass('cp-ayuda-aviso');
     $('#dlg_usuario_titulo').text(id ? 'Editar usuario' : 'Nuevo usuario');
     $('#usu_pass').attr('placeholder', id ? 'Dejar vacío para no cambiar' : '');
     $('#usu_pass_ayuda').text(id ? 'Déjala vacía para conservar la actual. Si escribes una, será temporal.' : 'Será temporal: al entrar, la persona creará la suya.');
@@ -134,8 +138,9 @@ function abrirUsuario(id) {
         var u = Copeba.leer(r);
         if (!u) { Copeba.error('No se pudo cargar el usuario.'); return; }
         $('#usu_id').val(u.usu_id);
-        $('#usu_nom').val(u.usu_nom);
-        $('#usu_ape').val(u.usu_ape);
+        partirNombre(u.usu_nom, '#nom_1', '#nom_2', '#nom_3');
+        partirNombre(u.usu_ape, '#ape_1', '#ape_2');
+        unirNombre();
         $('#usu_usuario').val(u.usu_usuario);
         $('#usu_correo').val(u.usu_correo);
         $('#sede_id').val(u.sede_id || '');
@@ -144,8 +149,46 @@ function abrirUsuario(id) {
     });
 }
 
+/* Alta: el usuario se propone solo (cp + agencia + iniciales) mientras el
+   administrador no lo cambie a mano. El servidor comprueba que esté libre. */
+var usuarioManual = false, temporizadorUsuario = null;
+function sugerirUsuario() {
+    if ($('#usu_id').val() !== '' || usuarioManual) { return; }
+    clearTimeout(temporizadorUsuario);
+    temporizadorUsuario = setTimeout(function () {
+        unirNombre();
+        var datosUsu = { sede_id: $('#sede_id').val(), usu_nom: $('#usu_nom').val(), usu_ape: $('#usu_ape').val() };
+        if (!datosUsu.sede_id || !$.trim(datosUsu.usu_nom) || !$.trim(datosUsu.usu_ape)) { return; }
+        $.post('../../controller/usuario.php?op=sugerir_usuario', datosUsu).done(function (r) {
+            var d = Copeba.leer(r) || {};
+            if (usuarioManual || $('#usu_id').val() !== '') { return; }
+            if (d.usuario) { $('#usu_usuario').val(d.usuario); }
+            $('#usu_usuario_ayuda').text(d.aviso || 'Se forma solo: cp + código de la agencia + iniciales. Puedes cambiarlo.')
+                .toggleClass('cp-ayuda-aviso', !!d.aviso);
+        });
+    }, 350);
+}
+$(document).on('input change', '#nom_1, #nom_2, #nom_3, #ape_1, #ape_2, #sede_id', sugerirUsuario);
+
+/* Nombre por partes -> usu_nom ("Rosa Dalia") y usu_ape ("Tzul Ajanel"), que es lo que se guarda */
+function limpio(sel) { return $.trim($(sel).val()).replace(/\s+/g, ' '); }
+function unirNombre() {
+    $('#usu_nom').val([limpio('#nom_1'), limpio('#nom_2'), limpio('#nom_3')].filter(Boolean).join(' '));
+    $('#usu_ape').val([limpio('#ape_1'), limpio('#ape_2')].filter(Boolean).join(' '));
+}
+/* Al editar: una palabra por campo y lo que sobre al último (así no se pierde nada) */
+function partirNombre(texto, primero, segundo, tercero) {
+    var partes = $.trim(texto || '').split(/\s+/);
+    $(primero).val(partes.shift() || '');
+    if (tercero) { $(segundo).val(partes.shift() || ''); $(tercero).val(partes.join(' ')); }
+    else { $(segundo).val(partes.join(' ')); }
+}
+$(document).on('input', '#usu_usuario', function () { usuarioManual = $.trim(this.value) !== ''; });
+
 function guardar(e) {
     e.preventDefault();
+    unirNombre();
+    if (!limpio('#nom_1') || !limpio('#ape_1')) { Copeba.aviso('Escribe al menos el primer nombre y el primer apellido.'); return; }
     var nuevo = $('#usu_id').val() === '';
     var usuario = $.trim($('#usu_usuario').val()).toLowerCase();
     if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) {

@@ -34,7 +34,8 @@
         Header set Cache-Control "public, max-age=604800"
     </FilesMatch>
     <FilesMatch "\.php$">
-        Header set Cache-Control "no-store"
+        # Solo si PHP no indicó otra cosa (p. ej. la foto de perfil, que sí se guarda en caché)
+        Header setifempty Cache-Control "no-store"
     </FilesMatch>
 </IfModule>
 

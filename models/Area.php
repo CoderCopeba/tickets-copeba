@@ -68,10 +68,20 @@ class Area extends Conectar {
     }
 
     /* ---------- Catálogos ---------- */
+    /* Código oficial de la agencia (2 dígitos: "01"), o vacío para quitarlo.
+       Devuelve false si otra sede ya lo usa. */
+    public function guardar_codigo_sede($sede_id, $codigo){
+        if ($codigo !== "" && (int)$this->valor("SELECT COUNT(*) FROM tm_sede WHERE sede_codigo = ? AND sede_id <> ?", array($codigo, (int)$sede_id)) > 0){
+            return false;
+        }
+        return parent::conexion()->prepare("UPDATE tm_sede SET sede_codigo = ? WHERE sede_id = ?")
+            ->execute(array($codigo !== "" ? $codigo : null, (int)$sede_id));
+    }
+
     public function sedes(){
-        return $this->todos("SELECT sede_id, sede_nom, sede_tipo, sede_municipio, sede_departamento,
+        return $this->todos("SELECT sede_id, sede_nom, sede_codigo, sede_tipo, sede_municipio, sede_departamento,
                 (SELECT COUNT(DISTINCT au.usu_id) FROM td_area_usuario au WHERE au.sede_id = s.sede_id AND au.est = 1) AS miembros
-            FROM tm_sede s WHERE est = 1 ORDER BY sede_id");
+            FROM tm_sede s WHERE est = 1 ORDER BY sede_codigo IS NULL, sede_codigo, sede_id");   /* por código de agencia (01, 02…) */
     }
 
     public function funciones(){
@@ -137,7 +147,7 @@ class Area extends Conectar {
             INNER JOIN tm_sede s ON s.sede_id = au.sede_id
             INNER JOIN tm_funcion f ON f.fun_id = au.fun_id
             WHERE au.area_id = ? AND au.est = 1
-            ORDER BY s.sede_id, au.fun_id, u.usu_nom", array((int)$area_id));
+            ORDER BY s.sede_codigo IS NULL, s.sede_codigo, s.sede_id, au.fun_id, u.usu_nom", array((int)$area_id));
     }
 
     public function areas_usuario($usu_id){

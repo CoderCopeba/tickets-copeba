@@ -43,13 +43,16 @@
     </nav>
 
     <div class="cp-side-usuario">
-        <span class="cp-avatar" aria-hidden="true"><?php echo e($iniciales ?: "?"); ?></span>
-        <span class="cp-side-usuario-txt">
-            <strong><?php echo e($nombre); ?></strong>
-            <small><?php echo e($subtitulo); ?></small>
-        </span>
-        <a href="../MntPerfil/" class="cp-side-accion" title="Perfil" aria-label="Perfil"><?php echo icono("perfil"); ?></a>
-        <a href="../Logout/logout.php" class="cp-side-accion" title="Cerrar sesión" aria-label="Cerrar sesión"><?php echo icono("salir"); ?></a>
+        <!-- Toda la tarjeta lleva a "Mi perfil" (nombre, correo y contraseña) -->
+        <a href="../MntPerfil/" class="cp-side-perfil<?php echo $pantalla_actual === "MntPerfil" ? " activa" : ""; ?>" title="Editar mi perfil">
+            <span class="cp-avatar" aria-hidden="true"><?php if (foto_actual()) { ?><img src="<?php echo e(foto_actual()); ?>" alt=""><?php } else { echo e($iniciales ?: "?"); } ?></span>
+            <span class="cp-side-usuario-txt">
+                <strong><?php echo e($nombre); ?></strong>
+                <small><?php echo e($subtitulo); ?></small>
+            </span>
+            <span class="cp-side-perfil-ico" aria-hidden="true"><?php echo icono("perfil", 18); ?></span>
+        </a>
+        <a href="../Logout/logout.php" class="cp-side-salir"><?php echo icono("salir", 16); ?><span>Cerrar sesión</span></a>
     </div>
 </aside>
 <div class="cp-side-fondo" id="cp_side_fondo"></div>

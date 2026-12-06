@@ -46,3 +46,16 @@ $('#cp_btn_volver').on('click', function () {
         .done(function () { location.href = '../MntUsuario/'; });
 });
 </script>
+
+<?php /* Solo para desarrollo: con LIVE_RELOAD=1 en el .env y Live Server encendido ("Go Live"),
+         la página se recarga sola al guardar un archivo. Solo responde en la propia computadora. */
+if (env_get("LIVE_RELOAD", false) === "1" && in_array($_SERVER["REMOTE_ADDR"] ?? "", array("127.0.0.1", "::1"), true)) { ?>
+<script>
+(function () {
+    try {
+        var ws = new WebSocket('ws://127.0.0.1:5500/ws');
+        ws.onmessage = function (m) { if (m.data === "reload" || m.data === "refreshcss") { location.reload(); } };
+    } catch (e) {}
+})();
+</script>
+<?php } ?>
