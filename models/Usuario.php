@@ -80,63 +80,51 @@
             return (int)$stmt->fetchColumn() > 0;
         }
 
-        public function login(){
-            $conectar=parent::conexion();
-            parent::set_names();
-            if(isset($_POST["enviar"])){
-                $usu_usuario = self::normalizar_usuario($_POST["usu_usuario"] ?? "");
-                $pass = (string)($_POST["usu_pass"] ?? "");
-                if($usu_usuario === "" || $pass === ""){
-                    header("Location:".Conectar::ruta()."index.php?m=2");
-					exit();
-                }
-
-                /* Demasiados intentos fallidos: bloqueo temporal */
-                if (login_bloqueado($usu_usuario)){
-                    header("Location:".Conectar::ruta()."index.php?m=3");
-                    exit();
-                }
-
-                /* El rol se lee de la base de datos, no del formulario */
-                $sql = "SELECT usu_id, usu_nom, usu_ape, rol_id, usu_pass, usu_pass_temporal,
-                               (usu_pass_expira IS NOT NULL AND usu_pass_expira < now()) AS vencida
-                        FROM tm_usuario WHERE usu_usuario=? and est=1";
-                $stmt=$conectar->prepare($sql);
-                $stmt->bindValue(1, $usu_usuario);
-                $stmt->execute();
-                $fila = $stmt->fetch(PDO::FETCH_ASSOC);
-
-                if (is_array($fila)){
-                    $ok = $this->verificar_pass_usuario($fila["usu_id"], $pass, $fila["usu_pass"]);
-                } else {
-                    /* mismo coste que un login real, para no revelar qué usuarios existen */
-                    password_verify($pass, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT));
-                    $ok = false;
-                }
-
-                /* Temporal vencida: no sirve, hay que pedir otra a Informática */
-                if ($ok && (int)$fila["usu_pass_temporal"] === 1 && (int)$fila["vencida"] === 1){
-                    header("Location:".Conectar::ruta()."index.php?m=5");
-                    exit();
-                }
-
-                if ($ok){
-                    login_exito($usu_usuario);
-                    session_regenerate_id(true);
-                    $_SESSION["usu_id"]=(int)$fila["usu_id"];
-                    $_SESSION["usu_nom"]=$fila["usu_nom"];
-                    $_SESSION["usu_ape"]=$fila["usu_ape"];
-                    $_SESSION["rol_id"]=(int)$fila["rol_id"];
-                    $_SESSION["bienvenida"]=true;   /* el Inicio muestra la animación de éxito una sola vez */
-                    /* Con temporal: primero debe crear su propia contraseña */
-                    $destino = (int)$fila["usu_pass_temporal"] === 1 ? "view/CambiarPass/" : "view/Home/";
-                    header("Location:".Conectar::ruta().$destino);
-                    exit();
-                }
-                login_fallo($usu_usuario);
-                header("Location:".Conectar::ruta()."index.php?m=1");
-                exit();
+        /* Verifica usuario y contraseña. No toca la sesión ni redirige (eso es del
+           controlador, index.php). Devuelve array("resultado" => ..., "cuenta" => fila|null):
+             "vacio"     faltan datos            "bloqueado" demasiados intentos
+             "vencida"   temporal vencida        "fallo"     usuario o contraseña incorrectos
+             "ok"        credenciales válidas (cuenta trae usu_id, usu_nom, usu_ape, rol_id, usu_pass_temporal) */
+        public function autenticar($usu_usuario, $pass){
+            $usu_usuario = self::normalizar_usuario($usu_usuario);
+            $pass = (string)$pass;
+            if ($usu_usuario === "" || $pass === ""){
+                return array("resultado" => "vacio", "cuenta" => null);
             }
+            /* Demasiados intentos fallidos: bloqueo temporal */
+            if (login_bloqueado($usu_usuario)){
+                return array("resultado" => "bloqueado", "cuenta" => null);
+            }
+
+            $conectar = parent::conexion();
+            /* El rol se lee de la base de datos, no del formulario */
+            $sql = "SELECT usu_id, usu_nom, usu_ape, rol_id, usu_pass, usu_pass_temporal,
+                           (usu_pass_expira IS NOT NULL AND usu_pass_expira < now()) AS vencida
+                    FROM tm_usuario WHERE usu_usuario=? and est=1";
+            $stmt = $conectar->prepare($sql);
+            $stmt->bindValue(1, $usu_usuario);
+            $stmt->execute();
+            $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (is_array($fila)){
+                $ok = $this->verificar_pass_usuario($fila["usu_id"], $pass, $fila["usu_pass"]);
+            } else {
+                /* mismo coste que un login real, para no revelar qué usuarios existen */
+                password_verify($pass, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT));
+                $ok = false;
+            }
+
+            if (!$ok){
+                login_fallo($usu_usuario);
+                return array("resultado" => "fallo", "cuenta" => null);
+            }
+            /* Temporal vencida: no sirve, hay que pedir otra a Informática */
+            if ((int)$fila["usu_pass_temporal"] === 1 && (int)$fila["vencida"] === 1){
+                return array("resultado" => "vencida", "cuenta" => null);
+            }
+            login_exito($usu_usuario);
+            unset($fila["usu_pass"], $fila["vencida"]);
+            return array("resultado" => "ok", "cuenta" => $fila);
         }
 
         public function insert_usuario($usu_nom,$usu_ape,$usu_usuario,$usu_correo,$usu_pass,$rol_id){

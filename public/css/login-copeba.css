@@ -351,3 +351,6 @@ body {
 .cp-reglas li.ok { color: var(--verde-oscuro); }
 .cp-reglas li.ok::before { content: "✓"; color: var(--verde-oscuro); font-weight: 700; }
 .cp-boton[disabled] { opacity: .65; cursor: wait; }
+
+/* Texto centrado bajo un formulario (Crea tu contraseña) */
+.cp-nota-centro { text-align: center; margin-top: 14px; }

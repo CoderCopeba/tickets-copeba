@@ -40,7 +40,7 @@
                     <!-- Al editar, el área no cambia -->
                     <div class="cp-campo" id="campo_grupo_fijo" hidden>
                         <span class="cp-etiqueta">Área</span>
-                        <p class="cp-control" id="grupo_fijo" style="margin:0"></p>
+                        <p class="cp-control cp-sin-margen" id="grupo_fijo"></p>
                     </div>
                     <div class="cp-campo">
                         <label for="prio_id">Urgencia</label>

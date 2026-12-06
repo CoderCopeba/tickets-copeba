@@ -970,3 +970,6 @@ a, a:hover, a:focus, .cp-link, .cp-link:hover { text-decoration: none !important
 .cp-btn-actualizar:hover { background: #fff; color: var(--cp-azul); border-color: var(--cp-azul); }
 .cp-btn-actualizar:disabled { opacity: .7; cursor: wait; }
 .cp-ver[data-tarea] { cursor: pointer; }
+
+/* Utilidad: sin margen (p. ej. un campo mostrado como texto) */
+.cp-sin-margen { margin: 0; }

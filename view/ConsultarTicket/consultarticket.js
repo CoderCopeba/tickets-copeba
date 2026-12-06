@@ -104,10 +104,8 @@ function abrirAsignar(id) {
 function asignar(e) {
     e.preventDefault();
     if (!$('#usu_asig').val()) { Copeba.aviso('Elige el técnico.'); return; }
-    var tick_id = $('#tick_id').val();
     Copeba.enviar('../../controller/ticket.php?op=asignar', new FormData($('#asignar_form')[0]), 'No se pudo asignar.')
         .done(function () {
-            $.post('../../controller/email.php?op=ticket_asignado', { tick_id: tick_id });
             Copeba.dialogo('dlg_asignar', false);
             cargar();
             Copeba.exito('Ticket asignado.');

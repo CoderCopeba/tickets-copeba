@@ -111,6 +111,25 @@
         return trim(($_SESSION["usu_nom"] ?? "")." ".($_SESSION["usu_ape"] ?? ""));
     }
 
+    /* Aviso por correo decidido por el servidor (no por el navegador): se envía
+       DESPUÉS de entregar la respuesta, así nadie espera al servidor de correo y
+       no se pierde aunque la persona cierre la pestaña.
+       $tipo: "ticket_abierto", "ticket_cerrado" o "ticket_asignado" (models/Email.php). */
+    function correo_al_terminar($tipo, $tick_id){
+        register_shutdown_function(function () use ($tipo, $tick_id){
+            ignore_user_abort(true);
+            if (session_status() === PHP_SESSION_ACTIVE){ session_write_close(); }
+            while (ob_get_level() > 0){ ob_end_flush(); }
+            flush();
+            try {
+                require_once(__DIR__."/../models/Email.php");
+                (new Email())->$tipo((int)$tick_id);
+            } catch (Throwable $ex) {
+                error_log("Correo no enviado (ticket ".(int)$tick_id."): ".$ex->getMessage());
+            }
+        });
+    }
+
     /* Ninguna operación de este controlador es pública */
     requiere_sesion("ajax");
 
@@ -156,6 +175,7 @@
             /* 3) Guardar adjuntos */
             if (is_array($datos) && count($datos) > 0){
                 adjuntos_guardar($archivos, (int)$datos[0]["tick_id"], null, $documento);
+                correo_al_terminar("ticket_abierto", (int)$datos[0]["tick_id"]);
             }
             echo json_encode($datos);
         break;
@@ -255,6 +275,7 @@
             $tick_id = requiere_acceso_ticket($ticket, $_POST["tick_id"] ?? 0);
             $ticket->cambiar_estado($tick_id, "Cerrado");
             $ticket->insert_evento($tick_id, usuario_actual_id(), "Ticket cerrado por ".nombre_sesion());
+            correo_al_terminar("ticket_cerrado", $tick_id);
             ticket_ok();
         break;
 
@@ -277,6 +298,7 @@
             $destino = $usuario->get_usuario_x_id($usu_asig);
             $nombre  = trim(($destino[0]["usu_nom"] ?? "")." ".($destino[0]["usu_ape"] ?? ""));
             $ticket->insert_evento($tick_id, usuario_actual_id(), "Ticket asignado a ".$nombre." por ".nombre_sesion());
+            correo_al_terminar("ticket_asignado", $tick_id);
             ticket_ok();
         break;
 

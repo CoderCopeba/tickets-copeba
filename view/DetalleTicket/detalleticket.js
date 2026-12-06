@@ -207,8 +207,7 @@ var acciones = {
     },
     cerrar: function () {
         Copeba.confirmar('¿Cerrar el ticket? Confirma que el problema quedó resuelto.', function () {
-            ejecutar('cerrar', null, 'Ticket cerrado.', 'No se pudo cerrar el ticket.')
-                .done(function () { $.post('../../controller/email.php?op=ticket_cerrado', { tick_id: tick_id }); });
+            ejecutar('cerrar', null, 'Ticket cerrado.', 'No se pudo cerrar el ticket.');
         });
     },
     reabrir: function () {

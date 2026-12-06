@@ -7,8 +7,25 @@
             exit();
         }
         require_once("models/Usuario.php");
-        $usuario = new Usuario();
-        $usuario->login();
+        $acceso = (new Usuario())->autenticar($_POST["usu_usuario"] ?? "", $_POST["usu_pass"] ?? "");
+
+        if ($acceso["resultado"] === "ok"){
+            $c = $acceso["cuenta"];
+            session_regenerate_id(true);
+            $_SESSION["usu_id"]     = (int)$c["usu_id"];
+            $_SESSION["usu_nom"]    = $c["usu_nom"];
+            $_SESSION["usu_ape"]    = $c["usu_ape"];
+            $_SESSION["rol_id"]     = (int)$c["rol_id"];
+            $_SESSION["bienvenida"] = true;   /* el Inicio muestra la animación de éxito una sola vez */
+            /* Con temporal: primero debe crear su propia contraseña */
+            $destino = (int)$c["usu_pass_temporal"] === 1 ? "view/CambiarPass/" : "view/Home/";
+            header("Location:".Conectar::ruta().$destino);
+            exit();
+        }
+        /* Mensajes del login: 1 incorrecto, 2 faltan datos, 3 bloqueado, 5 temporal vencida */
+        $codigos = array("fallo" => 1, "vacio" => 2, "bloqueado" => 3, "vencida" => 5);
+        header("Location:".Conectar::ruta()."index.php?m=".($codigos[$acceso["resultado"]] ?? 1));
+        exit();
     }
 
     /* Contacto del área de Informática (opcional, desde .env) */

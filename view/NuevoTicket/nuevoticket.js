@@ -121,7 +121,6 @@ function guardar(e) {
         if (data && data.error) { Copeba.aviso(data.error, 'No se pudo enviar'); return; }
         if (!Array.isArray(data) || !data.length) { Copeba.error('No se pudo enviar el ticket. Inténtalo de nuevo.', 'No se pudo enviar'); return; }
 
-        $.post('../../controller/email.php?op=ticket_abierto', { tick_id: data[0].tick_id });
         limpiar();
         Copeba.exito('Te avisaremos cuando un técnico lo atienda.', 'Ticket ' + Copeba.folio(data[0].tick_id) + ' enviado');
     }).fail(function (xhr) {
