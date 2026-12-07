@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copeba · Sin conexión</title>
+<style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box;
+           font-family: "Segoe UI", Arial, sans-serif; background: #f6f3ec; color: #1d2433; text-align: center; }
+    .caja { max-width: 380px; background: #fff; border: 1px solid #e3ded3; border-radius: 14px; padding: 32px 24px; }
+    img { width: 72px; height: 72px; }
+    h1 { font-size: 20px; margin: 16px 0 8px; }
+    p { margin: 0 0 20px; color: #5b6475; line-height: 1.5; }
+    button { border: 0; border-radius: 8px; padding: 10px 22px; background: #0b4a2b; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+</style>
+</head>
+<body>
+    <div class="caja">
+        <img src="public/img/copeba/app-192.png" alt="">
+        <h1>Sin conexión a internet</h1>
+        <p>El sistema necesita internet para consultar y registrar tickets. Revisa el wifi o los datos móviles y vuelve a intentarlo.</p>
+        <button type="button" onclick="location.reload()">Reintentar</button>
+    </div>
+</body>
+</html>

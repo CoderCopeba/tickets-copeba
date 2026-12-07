@@ -4,6 +4,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta http-equiv="x-ua-compatible" content="ie=edge">
 <link rel="icon" type="image/png" href="../../public/img/copeba/distintivo-copeba.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#0b4a2b">
+<link rel="apple-touch-icon" href="../../public/img/copeba/app-192.png">
 <meta name="csrf-token" content="<?php echo e(csrf_token()); ?>">
 <?php if (tema_actual() !== "claro") { ?><script>document.documentElement.setAttribute('data-tema', '<?php echo e(tema_actual()); ?>'); <?php if (tema_es_oscuro(tema_actual())) { ?>document.documentElement.setAttribute('data-oscuro', '');<?php } ?></script><?php } ?>
 

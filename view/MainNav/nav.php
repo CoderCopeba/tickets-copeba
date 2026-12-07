@@ -25,7 +25,7 @@
 ?>
 <aside class="cp-side" id="cp_side" aria-label="Menú principal">
     <a class="cp-side-marca" href="../Home/">
-        <span class="cp-side-logo"><img src="../../public/img/copeba/distintivo-copeba.png" alt=""></span>
+        <span class="cp-side-logo"><img class="cp-logo-claro" src="../../public/img/copeba/distintivo-copeba.png" alt=""><img class="cp-logo-oscuro" src="../../public/img/copeba/distintivo-copeba-oscuro.png" alt=""></span>
         <span>
             <strong>Copeba, R.L.</strong>
             <small>Sistema Interno</small>

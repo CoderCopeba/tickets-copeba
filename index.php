@@ -50,6 +50,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Copeba, R.L. · Iniciar sesión</title>
     <link rel="icon" type="image/png" href="<?php echo recurso("public/img/copeba/distintivo-copeba.png"); ?>">
+    <link rel="manifest" href="<?php echo recurso("manifest.webmanifest"); ?>">
+    <meta name="theme-color" content="#0b4a2b">
+    <link rel="apple-touch-icon" href="<?php echo recurso("public/img/copeba/app-192.png"); ?>">
     <link rel="stylesheet" href="<?php echo recurso("public/css/login-copeba.css"); ?>">
 </head>
 <body>

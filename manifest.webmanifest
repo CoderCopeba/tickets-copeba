@@ -1,0 +1,17 @@
+{
+    "name": "Copeba Tickets",
+    "short_name": "Copeba",
+    "description": "Sistema de tickets de la Cooperativa Copeba, R.L.",
+    "lang": "es",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#ffffff",
+    "theme_color": "#0b4a2b",
+    "icons": [
+        { "src": "public/img/copeba/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "public/img/copeba/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "public/img/copeba/app-192-mascara.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+        { "src": "public/img/copeba/app-512-mascara.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}

@@ -1,0 +1,12 @@
+# Nunca entran a la imagen: secretos, dependencias locales y archivos del equipo
+.env
+.env.*
+*.cnf
+.git
+.vscode
+.idea
+vendor
+tools
+public/document/*
+!public/document/.htaccess
+*.log
