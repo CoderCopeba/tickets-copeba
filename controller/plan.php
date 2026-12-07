@@ -181,7 +181,7 @@
             $actual = $plan->plan($plan_id);
             if ($actual["plan_estado"] === "revisado"){ plan_error("El plan ya fue revisado: no se le pueden agregar actividades."); }
             /* Agregada después de entregar = imprevisto (queda marcada) */
-            $plan->agregar($plan_id, $texto, $dia, $actual["plan_estado"] !== "borrador");
+            $plan->agregar($plan_id, $texto, $dia, $actual["plan_estado"] !== "borrador", null, null, hora_post("hora"));
             plan_ok(array("periodo" => $p));
             break;
 
@@ -191,7 +191,7 @@
             $texto = plan_texto("texto", 300);
             if ($texto === ""){ plan_error("Escribe la actividad."); }
             $p = Plan::periodo($a["plan_tipo"], $a["fech_inicio"]);
-            $plan->editar($a["act_id"], $texto, plan_dia($p));
+            $plan->editar($a["act_id"], $texto, plan_dia($p), hora_post("hora"));
             plan_ok();
             break;
 

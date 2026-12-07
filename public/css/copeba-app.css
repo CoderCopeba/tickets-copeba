@@ -815,6 +815,37 @@ body.cp-cargando-reporte .cp-kpis, body.cp-cargando-reporte .cp-grafica, body.cp
 .cp-cal-pie button { border: 0; background: none; font: inherit; font-weight: 600; color: var(--cp-azul-medio); cursor: pointer; padding: 4px 6px; }
 .cp-cal-pie button:hover { color: var(--cp-verde-oscuro); }
 @media print { .cp-cal { display: none !important; } }
+
+/* ===== Hora propia (Copeba.hora): reloj de agujas con los colores del tema ===== */
+.cp-hora-boton { min-width: 120px; display: inline-flex; align-items: center; gap: 8px; padding-right: 12px; background: var(--cp-tarjeta); }
+.cp-hora-boton::before { content: ""; flex: 0 0 15px; height: 15px; background: var(--cp-texto-suave);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='13' r='8'/%3E%3Cpath d='M12 9v4l2.5 2M9 2h6'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='13' r='8'/%3E%3Cpath d='M12 9v4l2.5 2M9 2h6'/%3E%3C/svg%3E") center / contain no-repeat; }
+.cp-hora-boton:not(.vacio)::before { background: var(--cp-verde-oscuro); }
+.cp-hora { width: 440px; max-width: calc(100vw - 24px); padding: 16px; }
+.cp-hora-titulo { display: block; margin-bottom: 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--cp-texto-suave); }
+.cp-hora-cuerpo { display: flex; align-items: center; gap: 18px; }
+.cp-hora-izq { display: flex; flex-direction: column; gap: 10px; }
+.cp-hora-cajas { display: flex; align-items: center; gap: 6px; }
+.cp-hora-caja { width: 72px; height: 64px; border: 0; border-radius: 10px; background: var(--cp-fondo-suave); color: var(--cp-texto);
+    font: 600 34px/1 inherit; font-family: inherit; cursor: pointer; }
+.cp-hora-caja.activa { background: var(--cp-verde-suave); color: var(--cp-verde-oscuro); box-shadow: inset 0 0 0 2px var(--cp-verde-oscuro); }
+.cp-hora-dos { font-size: 30px; font-weight: 600; color: var(--cp-texto); }
+.cp-hora-ampm { display: flex; border: 1px solid var(--cp-borde-fuerte, var(--cp-borde)); border-radius: 8px; overflow: hidden; }
+.cp-hora-ampm button { flex: 1; height: 34px; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--cp-texto); cursor: pointer; }
+.cp-hora-ampm button + button { border-left: 1px solid var(--cp-borde-fuerte, var(--cp-borde)); }
+.cp-hora-ampm button.elegido { background: var(--cp-verde-suave); color: var(--cp-verde-oscuro); }
+.cp-hora-esfera { position: relative; flex: 0 0 190px; height: 190px; border-radius: 50%; background: var(--cp-fondo-suave); cursor: pointer; }
+.cp-hora-num { position: absolute; width: 32px; height: 32px; margin: -16px 0 0 -16px; border: 0; border-radius: 50%; background: transparent;
+    font: inherit; font-size: 13px; color: var(--cp-texto); cursor: pointer; z-index: 1; }
+.cp-hora-num:hover { background: var(--cp-verde-suave); }
+.cp-hora-num.elegido { background: var(--cp-verde-oscuro); color: #fff; font-weight: 700; }
+.cp-hora-aguja { position: absolute; left: calc(50% - 1px); top: 10%; width: 2px; height: 40%; background: var(--cp-verde-oscuro);
+    transform-origin: 50% 100%; transition: transform .15s; pointer-events: none; }
+.cp-hora-centro { position: absolute; left: calc(50% - 4px); top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--cp-verde-oscuro); pointer-events: none; }
+.cp-hora .cp-cal-pie { margin-top: 14px; }
+.cp-hora.izquierda { right: auto; left: 0; }
+@media (max-width: 520px) { .cp-hora-cuerpo { flex-direction: column; } }
 /* ===== Tareas por área (view/Tareas) ===== */
 #lista_asignadas { margin-bottom: 22px; }
 .cp-tarea-personas { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px;

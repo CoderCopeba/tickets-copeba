@@ -88,14 +88,14 @@ class Plan extends Conectar {
         $marcas = implode(",", array_fill(0, count($plan_ids), "?"));
         $por_plan = array();
         foreach ($this->todos("
-            SELECT a.plan_id, a.act_id, a.act_texto, a.act_dia, a.act_estado, a.act_justificacion, a.act_extra,
+            SELECT a.plan_id, a.act_id, a.act_texto, a.act_dia, TIME_FORMAT(a.act_hora, '%H:%i') AS act_hora, a.act_estado, a.act_justificacion, a.act_extra,
                    a.act_origen_id, a.fech_cierre, o.act_justificacion AS origen_justificacion,
                    a.act_tick_id, t.tick_titulo, t.tick_estado
             FROM td_plan_actividad a
             LEFT JOIN td_plan_actividad o ON o.act_id = a.act_origen_id
             LEFT JOIN tm_ticket t ON t.tick_id = a.act_tick_id
             WHERE a.plan_id IN (".$marcas.") AND a.est = 1
-            ORDER BY a.act_dia IS NULL, a.act_dia, a.act_id", array_map("intval", $plan_ids)) as $a){
+            ORDER BY a.act_dia IS NULL, a.act_dia, a.act_hora IS NULL, a.act_hora, a.act_id", array_map("intval", $plan_ids)) as $a){
             $por_plan[(int)$a["plan_id"]][] = $a;
         }
         return $por_plan;
@@ -144,14 +144,14 @@ class Plan extends Conectar {
 
     public function actividades($plan_id){
         return $this->todos("
-            SELECT a.act_id, a.act_texto, a.act_dia, a.act_estado, a.act_justificacion, a.act_extra,
+            SELECT a.act_id, a.act_texto, a.act_dia, TIME_FORMAT(a.act_hora, '%H:%i') AS act_hora, a.act_estado, a.act_justificacion, a.act_extra,
                    a.act_origen_id, a.fech_cierre, o.act_justificacion AS origen_justificacion,
                    a.act_tick_id, t.tick_titulo, t.tick_estado
             FROM td_plan_actividad a
             LEFT JOIN td_plan_actividad o ON o.act_id = a.act_origen_id
             LEFT JOIN tm_ticket t ON t.tick_id = a.act_tick_id
             WHERE a.plan_id = ? AND a.est = 1
-            ORDER BY a.act_dia IS NULL, a.act_dia, a.act_id", array((int)$plan_id));
+            ORDER BY a.act_dia IS NULL, a.act_dia, a.act_hora IS NULL, a.act_hora, a.act_id", array((int)$plan_id));
     }
 
     /* Actividad vigente con los datos de su plan (para validar dueño y estado) */
@@ -162,16 +162,16 @@ class Plan extends Conectar {
             WHERE a.act_id = ? AND a.est = 1", array((int)$act_id));
     }
 
-    public function agregar($plan_id, $texto, $dia, $extra, $origen_id = null, $tick_id = null){
+    public function agregar($plan_id, $texto, $dia, $extra, $origen_id = null, $tick_id = null, $hora = null){
         $this->ejecutar("
-            INSERT INTO td_plan_actividad (plan_id, act_texto, act_dia, act_extra, act_origen_id, act_tick_id) VALUES (?, ?, ?, ?, ?, ?)",
-            array((int)$plan_id, $texto, $dia, $extra ? 1 : 0, $origen_id, $tick_id === null ? null : (int)$tick_id));
+            INSERT INTO td_plan_actividad (plan_id, act_texto, act_dia, act_hora, act_extra, act_origen_id, act_tick_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            array((int)$plan_id, $texto, $dia, $dia === null ? null : $hora, $extra ? 1 : 0, $origen_id, $tick_id === null ? null : (int)$tick_id));
         return (int)$this->Conexion()->lastInsertId();
     }
 
-    public function editar($act_id, $texto, $dia){
-        return $this->ejecutar("UPDATE td_plan_actividad SET act_texto = ?, act_dia = ? WHERE act_id = ? AND est = 1",
-            array($texto, $dia, (int)$act_id));
+    public function editar($act_id, $texto, $dia, $hora = null){
+        return $this->ejecutar("UPDATE td_plan_actividad SET act_texto = ?, act_dia = ?, act_hora = ? WHERE act_id = ? AND est = 1",
+            array($texto, $dia, $dia === null ? null : $hora, (int)$act_id));
     }
 
     /* La aplicación no borra filas: la actividad se desactiva */

@@ -112,10 +112,10 @@ class Tarea extends Conectar {
         $pdo->beginTransaction();
         try {
             $pdo->prepare("
-                INSERT INTO tm_tarea (area_id, sede_id, usu_crea, prio_id, tarea_titulo, tarea_descrip, fech_limite)
+                INSERT INTO tm_tarea (area_id, sede_id, usu_crea, prio_id, tarea_titulo, tarea_descrip, fech_limite, tarea_hora)
                 VALUES (?, ?, ?, ?, ?, ?, ?)")
                 ->execute(array($d["area_id"], $d["sede_id"], $d["usu_crea"], $d["prio_id"],
-                                $d["titulo"], $d["descrip"], $d["fech_limite"]));
+                                $d["titulo"], $d["descrip"], $d["fech_limite"], $d["tarea_hora"]));
             $tarea_id = (int)$pdo->lastInsertId();
             /* Un solo INSERT con todas las personas (un viaje a la base) */
             $marcas = implode(", ", array_fill(0, count($personas), "(?, ?)"));
@@ -135,7 +135,7 @@ class Tarea extends Conectar {
     /* Tareas asignadas a la persona, con su propio avance */
     public function mis_tareas($usu_id){
         return $this->todos("
-            SELECT t.tarea_id, t.tarea_titulo, t.fech_limite, t.fech_crea, t.prio_id, p.prio_nom,
+            SELECT t.tarea_id, t.tarea_titulo, t.fech_limite, TIME_FORMAT(t.tarea_hora, '%H:%i') AS tarea_hora, t.fech_crea, t.prio_id, p.prio_nom,
                    a.area_nom, CONCAT(c.usu_nom, ' ', c.usu_ape) AS asignada_por,
                    tu.tu_estado, tu.fech_entrega
             FROM td_tarea_usuario tu
@@ -151,7 +151,7 @@ class Tarea extends Conectar {
        con el conteo de avance: total, entregadas sin revisar, revisadas. */
     public function asignadas($usu_id, $es_admin){
         $sql = "
-            SELECT t.tarea_id, t.tarea_titulo, t.fech_limite, t.fech_crea, t.prio_id, p.prio_nom,
+            SELECT t.tarea_id, t.tarea_titulo, t.fech_limite, TIME_FORMAT(t.tarea_hora, '%H:%i') AS tarea_hora, t.fech_crea, t.prio_id, p.prio_nom,
                    a.area_nom, s.sede_nom, CONCAT(c.usu_nom, ' ', c.usu_ape) AS asignada_por,
                    COUNT(tu.tu_id) AS total,
                    SUM(CASE WHEN tu.tu_estado = 'entregada' THEN 1 ELSE 0 END) AS por_revisar,
@@ -172,7 +172,7 @@ class Tarea extends Conectar {
                           AND au.area_id = t.area_id AND (t.sede_id IS NULL OR t.sede_id = au.sede_id)))";
             $p = array((int)$usu_id, (int)$usu_id, self::FUN_RESPONSABLE, self::FUN_SUPLENTE, self::AREA_JEFATURA_AGENCIA);
         }
-        $sql .= " GROUP BY t.tarea_id, t.tarea_titulo, t.fech_limite, t.fech_crea, t.prio_id, p.prio_nom,
+        $sql .= " GROUP BY t.tarea_id, t.tarea_titulo, t.fech_limite, t.tarea_hora, t.fech_crea, t.prio_id, p.prio_nom,
                            a.area_nom, s.sede_nom, c.usu_nom, c.usu_ape
                   ORDER BY t.fech_crea DESC";
         return $this->todos($sql, $p);
@@ -183,7 +183,7 @@ class Tarea extends Conectar {
     public function tarea($tarea_id){
         return $this->fila("
             SELECT t.tarea_id, t.area_id, t.sede_id, t.usu_crea, t.prio_id, p.prio_nom,
-                   t.tarea_titulo, t.tarea_descrip, t.fech_limite, t.fech_crea,
+                   t.tarea_titulo, t.tarea_descrip, t.fech_limite, TIME_FORMAT(t.tarea_hora, '%H:%i') AS tarea_hora, t.fech_crea,
                    a.area_nom, s.sede_nom, CONCAT(c.usu_nom, ' ', c.usu_ape) AS asignada_por
             FROM tm_tarea t
             INNER JOIN tm_area a ON a.area_id = t.area_id
@@ -254,9 +254,9 @@ class Tarea extends Conectar {
         $pdo->beginTransaction();
         try {
             $pdo->prepare("
-                UPDATE tm_tarea SET prio_id = ?, tarea_titulo = ?, tarea_descrip = ?, fech_limite = ?
+                UPDATE tm_tarea SET prio_id = ?, tarea_titulo = ?, tarea_descrip = ?, fech_limite = ?, tarea_hora = ?
                 WHERE tarea_id = ? AND est = 1")
-                ->execute(array($d["prio_id"], $d["titulo"], $d["descrip"], $d["fech_limite"], $tarea_id));
+                ->execute(array($d["prio_id"], $d["titulo"], $d["descrip"], $d["fech_limite"], $d["tarea_hora"], $tarea_id));
 
             $s = $pdo->prepare("
                 SELECT tu.usu_id, tu.tu_estado, CONCAT(u.usu_nom, ' ', u.usu_ape) AS nombre

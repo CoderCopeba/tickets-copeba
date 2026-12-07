@@ -102,7 +102,7 @@ class Inicio extends Conectar {
         $sql = "
             SELECT 'tarea' AS tipo, t.tarea_id AS id, t.tarea_titulo AS titulo,
                    CAST(t.fech_limite AS CHAR) AS fecha, tu.tu_estado AS estado,
-                   a.area_nom AS detalle, t.prio_id AS prio_id
+                   a.area_nom AS detalle, t.prio_id AS prio_id, TIME_FORMAT(t.tarea_hora, '%H:%i') AS hora
             FROM td_tarea_usuario tu
             INNER JOIN tm_tarea t ON t.tarea_id = tu.tarea_id AND t.est = 1
             INNER JOIN tm_area a ON a.area_id = t.area_id
@@ -111,7 +111,7 @@ class Inicio extends Conectar {
             UNION ALL
             SELECT 'plan', ac.act_id, ac.act_texto,
                    CAST(ac.act_dia AS CHAR), ac.act_estado,
-                   CASE WHEN pl.plan_tipo = 'mes' THEN 'Plan mensual' ELSE 'Plan semanal' END, NULL
+                   CASE WHEN pl.plan_tipo = 'mes' THEN 'Plan mensual' ELSE 'Plan semanal' END, NULL, TIME_FORMAT(ac.act_hora, '%H:%i')
             FROM td_plan_actividad ac
             INNER JOIN tm_plan pl ON pl.plan_id = ac.plan_id
             WHERE pl.usu_id = ? AND ac.est = 1 AND ac.act_estado = 'pendiente'
@@ -122,7 +122,7 @@ class Inicio extends Conectar {
             UNION ALL
             SELECT 'critico', tk.tick_id, tk.tick_titulo,
                    CAST(tk.fech_crea AS CHAR), tk.tick_estado,
-                   CASE WHEN tk.usu_asig IS NULL THEN 'Sin asignar' ELSE 'Asignado a ti' END, tk.prio_id
+                   CASE WHEN tk.usu_asig IS NULL THEN 'Sin asignar' ELSE 'Asignado a ti' END, tk.prio_id, NULL
             FROM tm_ticket tk
             WHERE tk.est = 1 AND tk.tick_estado <> 'Cerrado' AND tk.prio_id = 4
               AND (tk.usu_asig = ? OR tk.usu_asig IS NULL)";

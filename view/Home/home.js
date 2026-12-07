@@ -182,7 +182,7 @@
                 t.area_nom + (t.sede_nom ? ' · ' + t.sede_nom : ''),
                 'Asignada por ' + t.asignada_por + ' el ' + Copeba.fecha(t.fech_crea),
                 'Urgencia: ' + t.prio_nom,
-                t.fech_limite ? 'Fecha límite: ' + Copeba.fecha(t.fech_limite) : 'Sin fecha límite'
+                t.fech_limite ? 'Fecha límite: ' + Copeba.fecha(t.fech_limite) + (t.tarea_hora ? ' a las ' + t.tarea_hora : '') : 'Sin fecha límite'
             ].join('  ·  '));
             $('#dt_instrucciones').html(t.tarea_descrip);   /* ya filtrado por html_limpio() en el servidor */
             var $a = $('#dt_avance').empty();
@@ -200,11 +200,11 @@
     /* ---------- Mi día (todos los Inicios) ---------- */
     var ESTADO_TAREA = { pendiente: 'Pendiente', proceso: 'En proceso', devuelta: 'Devuelta' };
 
-    function chipDia(fecha, hoyIso) {
+    function chipDia(fecha, hoyIso, hora) {
         var f = String(fecha || '').slice(0, 10);
         return f < hoyIso
             ? $('<span class="cp-estado cerrado">').text('Atrasado · ' + Copeba.fecha(f))
-            : $('<span class="cp-estado proceso">').text('Hoy');
+            : $('<span class="cp-estado proceso">').text('Hoy' + (hora ? ' · ' + hora : ''));
     }
 
     function pintarMiDia(d) {
@@ -212,7 +212,7 @@
         listaPaginada('#dia_tareas', d.tareas, 'No tienes tareas que venzan hoy.', function (t) {
             var $fila = filaIr(t.titulo, '#',
                 $('<span class="cp-lista-meta">').append(
-                    chipDia(t.fecha, d.hoy),
+                    chipDia(t.fecha, d.hoy, t.hora),
                     $('<span>').text((ESTADO_TAREA[t.estado] || t.estado) + ' · ' + t.detalle)
                 ), true);
             /* El ojo abre el detalle aquí mismo, sin salir del Inicio */
@@ -221,7 +221,7 @@
         });
         listaPaginada('#dia_plan', d.plan, 'Nada pendiente en tu planificación para hoy.', function (a) {
             return filaIr(a.titulo, '../Planificacion/',
-                $('<span class="cp-lista-meta">').append(chipDia(a.fecha, d.hoy), $('<span>').text(a.detalle)));
+                $('<span class="cp-lista-meta">').append(chipDia(a.fecha, d.hoy, a.hora), $('<span>').text(a.detalle)));
         });
         if (d.criticos) {
             listaPaginada('#dia_criticos', d.criticos, 'Ningún ticket crítico abierto. ¡Bien!', function (t) {

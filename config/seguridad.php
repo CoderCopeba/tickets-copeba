@@ -67,3 +67,16 @@ function login_fallo($usuario){
 function login_exito($usuario){
     @unlink(login_archivo(login_claves($usuario)["u"]));
 }
+
+    /* Hora opcional (HH:MM) de un formulario: null si viene vacía; si no es válida, responde error */
+    function hora_post($campo){
+        $h = trim((string)($_POST[$campo] ?? ""));
+        if ($h === ""){ return null; }
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d(:00)?$/', $h)){
+            http_response_code(422);
+            header("Content-Type: application/json; charset=utf-8");
+            echo json_encode(array("status" => "error", "message" => "La hora no es válida."));
+            exit();
+        }
+        return substr($h, 0, 5);
+    }

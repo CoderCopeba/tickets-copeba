@@ -166,6 +166,7 @@ function pintarPlanes() {
     if (!bloques.length) { $planes.append($('<p class="cp-vacio">').text('No hay periodos en ese rango.')); return; }
     bloques.forEach(function (b) { $planes.append(tarjetaPlan(b)); });
     $planes.find('input[type="date"]').each(function () { Copeba.calendario(this); });
+    $planes.find('input[type="time"]').each(function () { Copeba.hora(this); });
 }
 
 function tarjetaPlan(b) {
@@ -210,6 +211,7 @@ function tarjetaPlan(b) {
                     ? 'Imprevisto: se marcará como agregado después de entregar'
                     : 'Nueva actividad, p. ej. Cambio de batería laptop de Caja Soloma'),
             $('<input type="date" aria-label="Día (opcional)">'),
+            $('<input type="time" class="cp-control cp-plan-hora" aria-label="Hora (opcional)" title="Hora (opcional): solo si es a hora exacta">'),
             $('<button type="submit" class="cp-btn cp-btn-borde">').text('Agregar'));
         if (esSoporte) {
             $form.append(
@@ -241,7 +243,7 @@ function resumen(acts) {
 function filaActividad(a, estadoPlan, propia) {
     var $li = $('<li class="cp-plan-act">').attr('data-id', a.act_id);
     var $info = $('<div class="cp-plan-act-info">').append(
-        $('<span class="cp-plan-dia">').text(a.act_dia ? diaCorto(a.act_dia) : 'Sin día'),
+        $('<span class="cp-plan-dia">').text(a.act_dia ? diaCorto(a.act_dia) + (a.act_hora ? ' · ' + a.act_hora : '') : 'Sin día'),
         $('<span class="cp-plan-texto">').text(a.act_texto));
     var $notas = $('<div class="cp-plan-notas">');
     if (a.act_tick_id) {
@@ -303,30 +305,32 @@ function accionActividad() {
 function editarEnLinea($li, a) {
     var $texto = $('<input type="text" class="cp-control" maxlength="300">').val(a.act_texto);
     var $dia = $('<input type="date">').val(a.act_dia || '');
-    var $form = $('<form class="cp-plan-nueva cp-plan-editar" novalidate>').append($texto, $dia,
+    var $hora = $('<input type="time" class="cp-control cp-plan-hora" aria-label="Hora (opcional)">').val(a.act_hora || '');
+    var $form = $('<form class="cp-plan-nueva cp-plan-editar" novalidate>').append($texto, $dia, $hora,
         $('<button type="button" class="cp-btn cp-btn-borde">').text('Cancelar').on('click', cargar),
         $('<button type="submit" class="cp-btn cp-btn-primario">').text('Guardar'));
     $li.empty().append($form);
     Copeba.calendario($dia[0]);
+    Copeba.hora($hora[0]);
     $texto.trigger('focus');
     $form.on('submit', function (e) {
         e.preventDefault();
         if (!$.trim($texto.val())) { Copeba.aviso('Escribe la actividad.'); return; }
-        Copeba.enviar(URL_PLAN + 'editar', { act_id: a.act_id, texto: $texto.val(), dia: $dia.val() }, 'No se pudo guardar.').done(cargar);
+        Copeba.enviar(URL_PLAN + 'editar', { act_id: a.act_id, texto: $texto.val(), dia: $dia.val(), hora: $hora.val() }, 'No se pudo guardar.').done(cargar);
     });
 }
 
 function agregar(e) {
     e.preventDefault();
     var $f = $(this), b = bloquePorInicio($f.attr('data-agregar'));
-    var $texto = $f.find('input[type="text"]'), $dia = $f.find('input[type="date"]');
+    var $texto = $f.find('input[type="text"]'), $dia = $f.find('input[type="date"]'), $hora = $f.find('input.cp-plan-hora');
     var texto = $.trim($texto.val());
     if (!b) { return; }
     if (!texto) { Copeba.aviso('Escribe la actividad.'); return; }
     var $btn = $f.find('button[type="submit"]');
     if ($btn.prop('disabled')) { return; }
     $btn.prop('disabled', true);
-    Copeba.enviar(URL_PLAN + 'agregar', { tipo: b.periodo.tipo, fecha: b.periodo.inicio, texto: texto, dia: $dia.val() }, 'No se pudo agregar.')
+    Copeba.enviar(URL_PLAN + 'agregar', { tipo: b.periodo.tipo, fecha: b.periodo.inicio, texto: texto, dia: $dia.val(), hora: $hora.val() }, 'No se pudo agregar.')
         .always(function () { $btn.prop('disabled', false); })
         .done(function (r) { avisoOtroPeriodo(r, b.periodo, 'Actividad agregada.'); cargar(); });
 }
