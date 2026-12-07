@@ -1296,3 +1296,11 @@ html[data-tema="oceano"] { --cp-resalte: #2ee6c5; --cp-resalte-texto: #05201b; -
 /* La plantilla antigua le daba al texto interno fondo blanco, borde y alto propios */
 .select2-container .select2-selection__rendered { background: transparent !important; border: 0 !important; min-height: 0 !important; flex: 1; border-radius: 0 !important; box-shadow: none !important; }
 html[data-oscuro] .cp-cal-dias button.extremo { background: var(--cp-verde-suave); }
+
+/* Mi perfil: descargar la app (PWA) */
+.cp-perfil-app { align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cp-perfil-app .cp-btn { display: inline-flex; align-items: center; gap: 6px; }
+.cp-perfil-app .cp-btn[hidden] { display: none; }
+
+/* Logo: en los temas oscuros, versión con el azul marino aclarado (si no, el texto se pierde) */
+html:not([data-oscuro]) .cp-logo-oscuro, html[data-oscuro] .cp-logo-claro { display: none !important; }

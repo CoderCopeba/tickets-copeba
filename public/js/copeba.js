@@ -442,6 +442,40 @@ var Copeba = (function ($) {
 
     $(function () { $('input[type="date"]').each(function () { calendario(this); }); });
 
+    /* ---------- App instalable (PWA) ----------
+       Registra sw.js (raíz del sistema) y muestra "Descargar app" en Mi perfil:
+       Chrome/Edge (computadora y Android) abren su instalación; en iPhone/iPad se explica
+       cómo agregarla a la pantalla de inicio (Apple no permite un botón directo). */
+    var SCRIPT_COPEBA = document.currentScript ? document.currentScript.src : '';
+    (function () {
+        var instalada = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var aviso = null;
+        if ('serviceWorker' in navigator && SCRIPT_COPEBA) {
+            navigator.serviceWorker.register(new URL('../../sw.js', SCRIPT_COPEBA).href).catch(function () {});
+        }
+        window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+            aviso = e;
+            $('#cp_instalar').prop('hidden', false);
+            $('#cp_instalar_nota').text('Funciona en esta computadora o teléfono.');
+        });
+        window.addEventListener('appinstalled', function () { aviso = null; $('#cp_instalar').prop('hidden', true); $('#cp_instalar_nota').text('Listo: la app quedó instalada.'); });
+        $(function () {
+            if (instalada) { $('#cp_instalar_nota').text('Ya la tienes instalada en este dispositivo.'); }
+            else if (ios) { $('#cp_instalar').prop('hidden', false); $('#cp_instalar_nota').text('En iPhone o iPad se agrega desde Safari.'); }
+            $('#cp_instalar').on('click', function () {
+                if (aviso) {
+                    aviso.prompt();
+                    aviso.userChoice.then(function () { aviso = null; $('#cp_instalar').prop('hidden', true); });
+                } else if (ios) {
+                    swal({ title: 'Instalar en iPhone o iPad', type: 'info',
+                        text: 'En Safari, toca el botón Compartir (cuadro con flecha hacia arriba) y elige "Agregar a pantalla de inicio".' });
+                }
+            });
+        });
+    })();
+
     /* ---------- Hora propia (Copeba.hora, reemplaza al reloj gris del navegador) ----------
        Reloj de agujas: casillas HH : MM, a. m./p. m. y una carátula. El input guarda
        "HH:MM" (24 h) oculto; el botón muestra "2:30 p. m.". Sigue el tema.

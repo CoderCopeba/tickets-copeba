@@ -33,11 +33,17 @@
     <FilesMatch "\.(css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)$">
         Header set Cache-Control "public, max-age=604800"
     </FilesMatch>
+    # El service worker y el manifiesto se revisan siempre (para que las actualizaciones lleguen)
+    <FilesMatch "^(sw\.js|manifest\.webmanifest)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
     <FilesMatch "\.php$">
         # Solo si PHP no indicó otra cosa (p. ej. la foto de perfil, que sí se guarda en caché)
         Header setifempty Cache-Control "no-store"
     </FilesMatch>
 </IfModule>
+
+AddType application/manifest+json .webmanifest
 
 # --- Velocidad: comprimir texto (si el modulo deflate esta activo) ---
 <IfModule mod_deflate.c>

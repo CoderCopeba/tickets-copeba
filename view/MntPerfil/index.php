@@ -174,6 +174,21 @@
                     <div class="cp-perfil-pie"><button type="submit" class="cp-btn cp-btn-primario">Actualizar contraseña</button></div>
                 </form>
             </section>
+
+            <!-- 5. App en el dispositivo (PWA) -->
+            <section class="cp-tarjeta cp-panel cp-perfil-seccion">
+                <header class="cp-perfil-cab">
+                    <span class="cp-perfil-ico"><?php echo icono("descargar", 18); ?></span>
+                    <div>
+                        <h2>App en tu computadora o teléfono</h2>
+                        <p>Instala el sistema como una app, con su propio icono. Sigue necesitando internet (wifi o datos móviles).</p>
+                    </div>
+                </header>
+                <div class="cp-perfil-pie cp-perfil-app">
+                    <small class="cp-ayuda" id="cp_instalar_nota">Si no aparece el botón, abre el sistema en Chrome o Edge.</small>
+                    <button type="button" class="cp-btn cp-btn-primario" id="cp_instalar" hidden><?php echo icono("descargar", 16); ?> Descargar app</button>
+                </div>
+            </section>
         </div>
     </div>
 
