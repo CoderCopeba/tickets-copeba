@@ -442,6 +442,103 @@ var Copeba = (function ($) {
 
     $(function () { $('input[type="date"]').each(function () { calendario(this); }); });
 
+    /* ---------- Hora propia (Copeba.hora, reemplaza al reloj gris del navegador) ----------
+       Reloj de agujas: casillas HH : MM, a. m./p. m. y una carátula. El input guarda
+       "HH:MM" (24 h) oculto; el botón muestra "2:30 p. m.". Sigue el tema.
+       Si se cambia el valor por código: .trigger('cp-fecha'). */
+    function hora(input) {
+        var $in = $(input);
+        if ($in.data('cp-hora')) { return; }
+        $in.data('cp-hora', true);
+        var etiqueta = $in.attr('aria-label') || 'Hora';
+        var $boton = $('<button type="button" class="cp-control cp-cal-boton cp-hora-boton" aria-haspopup="dialog">').attr('title', $in.attr('title') || etiqueta);
+        var $panel = $('<div class="cp-cal cp-hora" role="dialog" hidden>').attr('aria-label', etiqueta);
+        var $cajaH = $('<button type="button" class="cp-hora-caja" data-modo="h" aria-label="Hora">');
+        var $cajaM = $('<button type="button" class="cp-hora-caja" data-modo="m" aria-label="Minutos">');
+        var $am = $('<button type="button" data-p="am">').text('a. m.'), $pm = $('<button type="button" data-p="pm">').text('p. m.');
+        var $esfera = $('<div class="cp-hora-esfera">'), $aguja = $('<span class="cp-hora-aguja">');
+        $panel.append(
+            $('<small class="cp-hora-titulo">').text('Elige la hora'),
+            $('<div class="cp-hora-cuerpo">').append(
+                $('<div class="cp-hora-izq">').append(
+                    $('<div class="cp-hora-cajas">').append($cajaH, $('<span class="cp-hora-dos">').text(':'), $cajaM),
+                    $('<div class="cp-hora-ampm">').append($am, $pm)),
+                $esfera.append($aguja, $('<span class="cp-hora-centro">'))),
+            $('<div class="cp-cal-pie">').append(
+                $('<button type="button" data-accion="borrar">').text('Borrar'),
+                $('<span>').append($('<button type="button" data-accion="cancelar">').text('Cancelar'), $('<button type="button" data-accion="listo">').text('Aceptar'))));
+        $in.attr('type', 'hidden').after($boton, $panel);
+        $in.parent().addClass('cp-cal-contenedor');
+
+        var t = null, modo = 'h';   /* t = {h: 1-12, m: 0-59, p: 'am'|'pm'} mientras está abierto */
+        function leer() {
+            var r = /^(\d{2}):(\d{2})/.exec($in.val() || '');
+            if (!r) { return null; }
+            var hh = Number(r[1]);
+            return { h: hh % 12 || 12, m: Number(r[2]), p: hh < 12 ? 'am' : 'pm' };
+        }
+        function dos(n) { return ('0' + n).slice(-2); }
+        function mostrarValor() {
+            var x = leer();
+            $boton.text(x ? x.h + ':' + dos(x.m) + (x.p === 'am' ? ' a. m.' : ' p. m.') : 'Sin hora').toggleClass('vacio', !x);
+        }
+        /* Números de la carátula: 12 posiciones (horas 1-12 o minutos 00-55) */
+        function pintar() {
+            $cajaH.text(dos(t.h)).toggleClass('activa', modo === 'h');
+            $cajaM.text(dos(t.m)).toggleClass('activa', modo === 'm');
+            $am.toggleClass('elegido', t.p === 'am'); $pm.toggleClass('elegido', t.p === 'pm');
+            $esfera.find('.cp-hora-num').remove();
+            var actual = modo === 'h' ? t.h % 12 : t.m;
+            for (var i = 0; i < 12; i++) {
+                var valor = modo === 'h' ? (i || 12) : i * 5, ang = i * 30 * Math.PI / 180;
+                $esfera.append($('<button type="button" class="cp-hora-num">').text(modo === 'h' ? valor : dos(valor))
+                    .attr('data-v', valor).toggleClass('elegido', (modo === 'h' ? valor % 12 : valor) === actual)
+                    .css({ left: (50 + 40 * Math.sin(ang)) + '%', top: (50 - 40 * Math.cos(ang)) + '%' }));
+            }
+            var grados = modo === 'h' ? (t.h % 12) * 30 : t.m * 6;
+            $aguja.css('transform', 'rotate(' + grados + 'deg)');
+        }
+        function abrir() {
+            t = leer() || { h: 8, m: 0, p: 'am' };
+            modo = 'h'; pintar();
+            $panel.removeClass('arriba izquierda').prop('hidden', false);
+            if ($panel[0].getBoundingClientRect().left < 8) { $panel.addClass('izquierda'); }
+            var caja = $boton[0].getBoundingClientRect(), alto = $panel.outerHeight() + 8;
+            if (window.innerHeight - caja.bottom < alto && caja.top >= alto) { $panel.addClass('arriba'); }
+            $cajaH.trigger('focus');
+        }
+        function cerrar() { $panel.prop('hidden', true); $boton.trigger('focus'); }
+        function fijar(v) {
+            if (modo === 'h') { t.h = v; modo = 'm'; } else { t.m = v; }
+            pintar();
+        }
+        /* Clic en cualquier punto de la carátula: el ángulo da la hora o el minuto exacto */
+        $esfera.on('click', function (e) {
+            var r = this.getBoundingClientRect();
+            var x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+            if (Math.sqrt(x * x + y * y) < 14) { return; }
+            var ang = (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360;
+            fijar(modo === 'h' ? (Math.round(ang / 30) % 12 || 12) : Math.round(ang / 6) % 60);
+        });
+        $panel.on('click', '.cp-hora-caja', function () { modo = $(this).attr('data-modo'); pintar(); });
+        $panel.on('click', '[data-p]', function () { t.p = $(this).attr('data-p'); pintar(); });
+        $panel.on('click', '[data-accion="listo"]', function () {
+            $in.val(dos((t.h % 12) + (t.p === 'pm' ? 12 : 0)) + ':' + dos(t.m)).trigger('change');
+            mostrarValor(); cerrar();
+        });
+        $panel.on('click', '[data-accion="cancelar"]', cerrar);
+        $panel.on('click', '[data-accion="borrar"]', function () { $in.val('').trigger('change'); mostrarValor(); cerrar(); });
+        $panel.on('keydown', function (e) { if (e.key === 'Escape') { cerrar(); } });
+        $boton.on('click', function () { if ($panel.prop('hidden')) { abrir(); } else { cerrar(); } });
+        $(document).on('mousedown', function (e) {
+            if (!$panel.prop('hidden') && !$(e.target).closest($panel.add($boton)).length) { $panel.prop('hidden', true); }
+        });
+        $in.on('cp-fecha', mostrarValor);
+        mostrarValor();
+    }
+
+    $(function () { $('input[type="time"]').each(function () { hora(this); }); });
+
     /* ---------- Resumen de un ticket en ventana ----------
        Copeba.resumenTicket(id) muestra lo esencial sin salir de la pantalla; "Ver detalles"
        lleva a la página completa. Cualquier ojo (a.cp-ver) que apunte a DetalleTicket lo usa
@@ -505,7 +602,7 @@ var Copeba = (function ($) {
     return {
         exito: exito, aviso: aviso, error: error, confirmar: confirmar, pedirTexto: pedirTexto, dialogo: dialogo,
         leer: leer, enviar: enviar,
-        editor: editor, calendario: calendario, paginar: paginar,
+        editor: editor, calendario: calendario, hora: hora, paginar: paginar,
         param: param, folio: folio, fecha: fecha, hora: hora, iniciales: iniciales, estado: estado,
         resumenTicket: resumenTicket
     };

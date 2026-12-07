@@ -38,6 +38,7 @@
         $descrip = html_limpio($_POST["descrip"] ?? "");
         $prio_id = (int)($_POST["prio_id"] ?? Prioridad::NORMAL);
         $limite  = (string)($_POST["fech_limite"] ?? "");
+        $hora    = hora_post("tarea_hora");
         if ($titulo === ""){ tarea_error("Escribe el título de la tarea."); }
         if (trim(strip_tags($descrip, "<img>")) === ""){ tarea_error("Escribe las instrucciones de la tarea."); }
         if (html_demasiado_grande($descrip)){ tarea_error("Las instrucciones son demasiado grandes: usa menos imágenes o recórtalas."); }
@@ -47,8 +48,9 @@
             if (!$f || $f->format("Y-m-d") !== $limite){ tarea_error("La fecha límite no es válida."); }
             if ($limite < date("Y-m-d") && $limite !== (string)$limite_actual){ tarea_error("La fecha límite no puede ser anterior a hoy."); }
         }
+        if ($hora !== null && $limite === ""){ tarea_error("Para indicar la hora, elige también la fecha límite."); }
         return array("prio_id" => $prio_id, "titulo" => $titulo, "descrip" => $descrip,
-                     "fech_limite" => $limite === "" ? null : $limite);
+                     "fech_limite" => $limite === "" ? null : $limite, "tarea_hora" => $hora);
     }
 
     /* Personas marcadas: solo integrantes del grupo (o quienes ya tenían la tarea) */

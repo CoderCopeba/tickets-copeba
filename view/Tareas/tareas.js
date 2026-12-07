@@ -36,9 +36,9 @@ function hoyIso() {
 function vencida(t) {
     return !!t.fech_limite && t.fech_limite < hoyIso() && ['pendiente', 'proceso', 'devuelta'].indexOf(t.tu_estado) !== -1;
 }
-function chipLimite(fechaLimite, atrasada) {
+function chipLimite(fechaLimite, atrasada, hora) {
     if (!fechaLimite) { return $('<span class="cp-suave">').text('Sin fecha'); }
-    return $('<span>').toggleClass('cp-prioridad vencido', !!atrasada).text(Copeba.fecha(fechaLimite));
+    return $('<span>').toggleClass('cp-prioridad vencido', !!atrasada).text(Copeba.fecha(fechaLimite) + (hora ? ' · ' + hora : ''));
 }
 function urgencia(t) {
     return $('<span class="cp-prioridad">').addClass('p' + t.prio_id).text(t.prio_nom);
@@ -64,7 +64,7 @@ $(function () {
             { titulo: 'Asignada por', render: function (t) { return t.asignada_por; } },
             { titulo: 'Urgencia', orden: function (t) { return Number(t.prio_id); }, render: urgencia },
             { titulo: 'Fecha límite', clase: 'cp-mono', orden: function (t) { return t.fech_limite; },
-              render: function (t) { return chipLimite(t.fech_limite, vencida(t)); } },
+              render: function (t) { return chipLimite(t.fech_limite, vencida(t), t.tarea_hora); } },
             { titulo: 'Mi avance', orden: function (t) { return ORDEN_AVANCE.indexOf(t.tu_estado); },
               render: function (t) { return chipAvance(t.tu_estado); } },
             { titulo: '', clase: 'cp-der', render: botonVer }
@@ -111,7 +111,7 @@ function crearListaAsignadas() {
             { titulo: 'Área', clase: 'cp-suave', render: function (t) { return t.area_nom + (t.sede_nom ? ' · ' + t.sede_nom : ''); } },
             { titulo: 'Urgencia', orden: function (t) { return Number(t.prio_id); }, render: urgencia },
             { titulo: 'Fecha límite', clase: 'cp-mono', orden: function (t) { return t.fech_limite; }, render: function (t) {
-                return chipLimite(t.fech_limite, t.fech_limite && t.fech_limite < hoyIso() && Number(t.revisadas) < Number(t.total));
+                return chipLimite(t.fech_limite, t.fech_limite && t.fech_limite < hoyIso() && Number(t.revisadas) < Number(t.total), t.tarea_hora);
             } },
             /* Avance del equipo: cuántas personas terminaron (entrega revisada) de cuántas
                se asignaron, y qué falta: entregas por revisar y personas que no han entregado */
@@ -179,6 +179,7 @@ function abrirNueva() {
     $('#nueva_form')[0].reset();
     $('#descrip').summernote('code', '');
     $('#fech_limite').val('').trigger('cp-fecha');
+    $('#tarea_hora').val('').trigger('cp-fecha');
     $('#prio_id').val('2');
     if (grupos.length === 1) { $('#grupo').val('0'); }
     cargarPersonas();
@@ -195,6 +196,7 @@ function abrirEditar(t, avances) {
     $('#descrip').summernote('code', t.tarea_descrip || '');
     $('#prio_id').val(String(t.prio_id));
     $('#fech_limite').val(t.fech_limite || '').trigger('cp-fecha');
+    $('#tarea_hora').val(t.tarea_hora || '').trigger('cp-fecha');
     cargarPersonas();
     Copeba.dialogo('dlg_detalle', false);
     Copeba.dialogo('dlg_nueva');
@@ -262,7 +264,7 @@ function crear(e) {
     var datos = {
         personas: personas,
         titulo: $('#titulo').val(), descrip: $('#descrip').summernote('code'),
-        prio_id: $('#prio_id').val(), fech_limite: $('#fech_limite').val()
+        prio_id: $('#prio_id').val(), fech_limite: $('#fech_limite').val(), tarea_hora: $('#tarea_hora').val()
     };
     var edicion = editando;
     if (edicion) { datos.tarea_id = edicion.tarea.tarea_id; }
@@ -308,7 +310,7 @@ function pintarDetalle(d) {
         t.area_nom + (t.sede_nom ? ' · ' + t.sede_nom : ''),
         'Asignada por ' + t.asignada_por + ' el ' + Copeba.fecha(t.fech_crea),
         'Urgencia: ' + t.prio_nom,
-        t.fech_limite ? 'Fecha límite: ' + Copeba.fecha(t.fech_limite) : 'Sin fecha límite'
+        t.fech_limite ? 'Fecha límite: ' + Copeba.fecha(t.fech_limite) + (t.tarea_hora ? ' a las ' + t.tarea_hora : '') : 'Sin fecha límite'
     ].join('  ·  '));
     $('#det_instrucciones').html(t.tarea_descrip);   /* ya filtrado por html_limpio() */
     var $c = $('#det_cuerpo').empty();

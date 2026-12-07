@@ -106,7 +106,7 @@
                 $d = $a["act_dia"] ? new DateTime($a["act_dia"]) : null; ?>
                 <tr>
                     <td class="n"><?php echo $i + 1; ?></td>
-                    <td class="dia"><?php echo $d ? e($dias[(int)$d->format("N")]." ".$d->format("d/m")) : "—"; ?></td>
+                    <td class="dia"><?php echo $d ? e($dias[(int)$d->format("N")]." ".$d->format("d/m").(!empty($a["act_hora"]) ? " ".$a["act_hora"] : "")) : "—"; ?></td>
                     <td>
                         <?php echo e($a["act_texto"]); ?>
                         <?php if ($a["act_tick_id"]) { ?><span class="nota">Ticket #<?php echo e(str_pad($a["act_tick_id"], 3, "0", STR_PAD_LEFT)); ?> · <?php echo e($a["tick_titulo"]); ?></span><?php } ?>

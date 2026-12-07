@@ -74,6 +74,10 @@ foreach (array("tm_usuario", "tm_ticket", "tm_area", "tm_sede", "tm_prioridad", 
 if (in_array("tm_ticket", $tablas, true)) {
     $cols = $pdo->query("SHOW COLUMNS FROM tm_ticket")->fetchAll(PDO::FETCH_COLUMN);
     in_array("usu_crea", $cols, true) ? ok("Migraciones al día (2026-12-06: tm_ticket.usu_crea existe)") : falla("Falta la migración 2026-12-06_perfil_peticion.sql (avisa a Informática)");
+    if (in_array("tm_tarea", $tablas, true)) {
+        $ct = $pdo->query("SHOW COLUMNS FROM tm_tarea")->fetchAll(PDO::FETCH_COLUMN);
+        in_array("tarea_hora", $ct, true) ? ok("Migraciones al día (2026-12-07: hora opcional en tareas y planes)") : falla("Falta la migración 2026-12-07_hora_opcional.sql (avisa a Informática)");
+    }
     ok($pdo->query("SELECT COUNT(*) FROM tm_usuario WHERE est = 1")->fetchColumn()." cuentas activas · "
        .$pdo->query("SELECT COUNT(*) FROM tm_ticket")->fetchColumn()." tickets");
     (int)$pdo->query("SELECT COUNT(*) FROM tm_usuario WHERE est = 1 AND rol_id = 3")->fetchColumn() > 0

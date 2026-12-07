@@ -63,6 +63,11 @@
                     <label for="fech_limite">Fecha límite (opcional)</label>
                     <input type="date" id="fech_limite" name="fech_limite">
                 </div>
+                <div class="cp-campo cp-campo-corto">
+                    <label for="tarea_hora">Hora (opcional)</label>
+                    <input type="time" class="cp-control" id="tarea_hora" name="tarea_hora">
+                    <small class="cp-ayuda">Solo si hay una reunión o algo a hora exacta.</small>
+                </div>
             </div>
             <footer>
                 <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>
