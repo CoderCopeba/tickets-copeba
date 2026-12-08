@@ -265,7 +265,7 @@ class Plan extends Conectar {
     }
 
     /* Una nota interna vigente (para planificar a partir de ella); si no, null */
-    public function nota(){
+    public function nota($tickd_id){
         return $this->fila("
             SELECT d.tickd_id, d.tick_id FROM td_ticketdetalle d
             INNER JOIN tm_ticket t ON t.tick_id = d.tick_id AND t.est = 1
