@@ -113,7 +113,7 @@ class Tarea extends Conectar {
         try {
             $pdo->prepare("
                 INSERT INTO tm_tarea (area_id, sede_id, usu_crea, prio_id, tarea_titulo, tarea_descrip, fech_limite, tarea_hora)
-                VALUES (?, ?, ?, ?, ?, ?, ?)")
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
                 ->execute(array($d["area_id"], $d["sede_id"], $d["usu_crea"], $d["prio_id"],
                                 $d["titulo"], $d["descrip"], $d["fech_limite"], $d["tarea_hora"]));
             $tarea_id = (int)$pdo->lastInsertId();
