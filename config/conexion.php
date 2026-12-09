@@ -15,6 +15,7 @@
     }
     require_once(__DIR__ . "/env.php");
     require_once(__DIR__ . "/auth.php");
+    require_once(__DIR__ . "/permisos.php");
     require_once(__DIR__ . "/html.php");
     require_once(__DIR__ . "/seguridad.php");
 
@@ -141,4 +142,6 @@
 		}
 
     }
-?>
+    /* Bitácora y notificaciones: bitacora() y notificar() disponibles en todo el sistema */
+    require_once(__DIR__ . "/../models/Bitacora.php");
+?>

@@ -85,8 +85,34 @@
                             <dt>Creado</dt>           <dd id="f_creado" class="cp-mono"></dd>
                             <dt id="f_cierre_t" hidden>Cerrado</dt><dd id="f_cierre" class="cp-mono" hidden></dd>
                         </dl>
-                        <!-- "Equipo afectado" y "Repuesto de bodega" se mostrarán cuando exista Inventario -->
                     </section>
+                    <?php if ($soporte): ?>
+                    <!-- Solo Informática: repuestos, equipo del solicitante y asistencia remota (los llena tickbodega.js) -->
+                    <section class="cp-tarjeta cp-panel" id="tk_bodega" hidden>
+                        <h2 class="cp-panel-titulo">Repuesto de bodega</h2>
+                        <form id="tk_form_bodega" novalidate>
+                            <div class="cp-campo"><label for="tk_bod">Bodega</label><select class="cp-control" id="tk_bod" name="bod_id"></select></div>
+                            <div class="cp-campo"><label for="tk_art">Artículo</label><select class="cp-control" id="tk_art" name="art_id"></select></div>
+                            <div class="cp-campos-2" style="align-items:end">
+                                <div class="cp-campo"><label for="tk_cant">Cantidad</label><input type="number" class="cp-control" id="tk_cant" name="cantidad" min="1" value="1"></div>
+                                <div class="cp-campo"><button type="submit" class="cp-btn cp-btn-primario" style="width:100%">Descontar de bodega</button></div>
+                            </div>
+                        </form>
+                        <ul class="cp-lista-simple" id="tk_descontado"></ul>
+                        <a class="cp-btn cp-btn-borde cp-btn-chico" id="tk_comprar" href="#">No hay: solicitar compra</a>
+                    </section>
+                    <section class="cp-tarjeta cp-panel" id="tk_equipo" hidden>
+                        <h2 class="cp-panel-titulo">Equipo del solicitante</h2>
+                        <ul class="cp-lista-simple" id="tk_equipos"></ul>
+                    </section>
+                    <section class="cp-tarjeta cp-panel" id="tk_remota">
+                        <h2 class="cp-panel-titulo">Asistencia remota</h2>
+                        <div class="cp-campo" id="tk_rem_equipo_caja" hidden><label for="tk_rem_equipo">Equipo</label><select class="cp-control" id="tk_rem_equipo"></select></div>
+                        <button type="button" class="cp-btn cp-btn-primario" id="tk_rem_btn" style="width:100%"><?php echo icono("monitor", 16, 2); ?> Conectar ahora</button>
+                        <div class="cp-remota-estado" id="tk_rem_estado" hidden></div>
+                        <p class="cp-suave" style="font-size:12px;margin:8px 0 0">La persona autoriza con su contraseña; la solicitud vence en 2 minutos. Necesitas RustDesk instalado en tu equipo.</p>
+                    </section>
+                    <?php endif; ?>
                 </aside>
             </div>
 
@@ -95,5 +121,6 @@
 
     <?php require_once("../MainJs/js.php");?>
     <script src="detalleticket.js?v=<?php echo filemtime(__DIR__."/detalleticket.js"); ?>"></script>
+    <?php if ($soporte): ?><script src="tickbodega.js?v=<?php echo filemtime(__DIR__."/tickbodega.js"); ?>"></script><?php endif; ?>
 </body>
 </html>

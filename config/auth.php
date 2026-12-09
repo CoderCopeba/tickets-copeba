@@ -33,20 +33,21 @@ function es_admin(){
 /* Gestiona tickets: administrador del sistema o miembro de un área que atiende tickets.
    Se consulta en cada petición (una vez), así un cambio de área aplica de inmediato. */
 function es_soporte(){
-    if (usuario_actual_id() === null){
-        return false;
-    }
-    $c = cuenta_sesion();
-    return es_admin() || ($c !== null && $c["atiende"]);
+    return tiene_permiso("tickets_atender");
 }
 
 /* Reportes de actividad: administradores del sistema y la Responsable de
    Gerencia y Administración (gerente general). Solo lectura. */
 const AREA_GERENCIA = "Gerencia y Administración";
 function puede_ver_reportes(){
+    return tiene_permiso("reportes_ver");
+}
+
+/* Bodega: quien maneja alguna (su área en su sede o designado) o el administrador */
+function maneja_bodega(){
     if (usuario_actual_id() === null){ return false; }
     $c = cuenta_sesion();
-    return es_admin() || ($c !== null && $c["responsable_reportes"]);
+    return es_admin() || ($c !== null && $c["maneja_bodega"]) || tiene_permiso("bodega_todas");
 }
 
 /* Cuenta de la sesión leída de la base UNA vez por petición (tipo, si está activa,
@@ -210,6 +211,13 @@ function operacion_de_lectura(){
         "tarea.php"   => array("lista", "personas", "detalle"),
         "plan.php"    => array("rango", "equipo_rango", "ver_plan", "tickets", "notas"),
         "perfil.php"  => array("ver", "foto"),
+        "bodega.php"  => array("inicio", "bodega", "movimientos", "prestamos", "activos", "donde_hay", "ticket_panel"),
+        "compra.php"  => array("inicio", "lista", "detalle", "config", "archivo"),
+        "notificacion.php" => array("resumen"),
+        "bitacora.php" => array("lista"),
+        "permiso.php" => array("lista"),
+        "remota.php" => array("estado"),
+        "documento_area.php" => array("inicio", "lista", "versiones", "ver"),
     );
     $archivo = basename($_SERVER["SCRIPT_NAME"] ?? "");
     $op = (string)($_GET["op"] ?? "");

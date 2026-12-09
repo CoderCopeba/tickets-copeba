@@ -127,12 +127,14 @@
                 area_error("Revisa el área, la sede y la función.");
             }
             $area->guardar_membresia($usu_id, $area_id, $sede_id, $fun_id, $puesto);
+            bitacora("area_miembro", "usuario", $usu_id, "Asignado al área ".$area_id." · sede ".$sede_id." · función ".$fun_id);
             area_ok();
             break;
 
         case "quitar_membresia":
             requiere_rol(array(ROL_ADMIN));
             $area->quitar_membresia((int)($_POST["au_id"] ?? 0));
+            bitacora("area_miembro", "membresia", (int)($_POST["au_id"] ?? 0), "Quitado de un área");
             area_ok();
             break;
 

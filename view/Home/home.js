@@ -207,6 +207,18 @@
             : $('<span class="cp-estado proceso">').text('Hoy' + (hora ? ' · ' + hora : ''));
     }
 
+    var PASO_COMPRA = { revision: ['Revisión técnica', 'proceso'], por_aprobar: ['Por aprobar', 'pendiente'], gerencia: ['En Gerencia', 'pendiente'],
+        aprobada: ['Aprobada: por comprar', 'abierto'], comprada: ['Comprada: por recibir', 'proceso'], recibida: ['Recibida', 'proceso'],
+        liquidada: ['Terminada', 'revisada'], devuelta: ['Devuelta: corrígela', 'cerrado'], rechazada: ['Rechazada', 'cerrado'], cancelada: ['Cancelada', 'neutro'] };
+    function pintarCompras(lista) {
+        listaPaginada('#dia_compras', lista || [], 'No tienes solicitudes de compra en curso.', function (s) {
+            var e = PASO_COMPRA[s.sol_estado] || [s.sol_estado, 'neutro'];
+            return filaIr('SC-' + String(s.sol_id).padStart(4, '0') + ' · ' + (s.resumen || ''), '../Compras/?sol=' + encodeURIComponent(s.sol_id),
+                $('<span class="cp-lista-meta">').append($('<span class="cp-estado">').addClass(e[1]).text(e[0]),
+                    $('<span>').text('Q' + Number(s.sol_total_est).toFixed(2) + ' · ' + Copeba.fecha(s.fech_crea))), true);
+        });
+    }
+
     function pintarMiDia(d) {
         if (!d) { return; }
         listaPaginada('#dia_tareas', d.tareas, 'No tienes tareas que venzan hoy.', function (t) {
@@ -265,6 +277,7 @@
             .done(function (datos) {
                 if (typeof datos === 'string') { datos = JSON.parse(datos); }
                 pintarMiDia(datos.mi_dia);
+                pintarCompras(datos.mis_compras);
                 if (silencioso) {
                     pintarKpis(datos.totales);
                     pintarTabla('asignados', datos.asignados, 'No tienes tickets abiertos asignados.');
