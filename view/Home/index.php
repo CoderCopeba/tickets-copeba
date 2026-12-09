@@ -125,6 +125,13 @@
                 </section>
                 <?php } ?>
             </div>
+            <section class="cp-tarjeta cp-panel" style="margin-top:16px">
+                <div class="cp-seccion-titulo">
+                    <div><h2>Mis solicitudes de compra</h2><p>En qué paso va cada una</p></div>
+                    <a class="cp-enlace" href="../Compras/">Ir a Compras</a>
+                </div>
+                <ul class="cp-lista-atencion" id="dia_compras"><li class="cp-vacio">Cargando…</li></ul>
+            </section>
 
             <?php if ($vista === "admin") { ?>
             <!-- Panel del sistema: qué requiere atención (la actividad está en Reportes) -->

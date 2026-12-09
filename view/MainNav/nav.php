@@ -7,10 +7,15 @@
         array("dir" => "ConsultarTicket", "texto" => "Tickets",      "icono" => "ticket",  "roles" => ROLES_VALIDOS),
         array("dir" => "Tareas",          "texto" => "Tareas",       "icono" => "tareas",   "roles" => ROLES_VALIDOS),
         array("dir" => "Planificacion",   "texto" => "Planificación", "icono" => "calendario", "roles" => ROLES_VALIDOS),
+        array("dir" => "Documentos",      "texto" => "Documentos",   "icono" => "adjunto",  "roles" => ROLES_VALIDOS),
+        array("dir" => "Compras",         "texto" => "Compras",      "icono" => "compras",  "roles" => ROLES_VALIDOS),
+        array("dir" => "Bodega",          "texto" => "Bodega",       "icono" => "bodega",   "permiso" => "maneja_bodega"),
         array("dir" => "Reportes",        "texto" => "Reportes",     "icono" => "reportes", "reportes" => true),
         array("dir" => "ControlUsuarios", "texto" => "Cuentas",      "icono" => "llave",    "soporte" => true),
+        array("dir" => "Bitacora",        "texto" => "Bitácora",     "icono" => "bitacora", "permiso" => "puede_ver_bitacora"),
         array("dir" => "MntUsuario",      "texto" => "Usuarios",     "icono" => "usuarios", "roles" => array(ROL_ADMIN)),
         array("dir" => "MntArea",         "texto" => "Áreas y sedes", "icono" => "areas",    "roles" => array(ROL_ADMIN)),
+        array("dir" => "Permisos",        "texto" => "Permisos",     "icono" => "llave",    "roles" => array(ROL_ADMIN)),
     );
     /* Carpeta de la pantalla actual, para marcar la opción activa */
     $pantalla_actual = basename(dirname($_SERVER["SCRIPT_NAME"] ?? ""));
@@ -33,7 +38,7 @@
     </a>
 
     <nav class="cp-side-menu">
-        <?php foreach ($menu as $opcion) { if (isset($opcion["reportes"]) ? puede_ver_reportes() : (isset($opcion["soporte"]) ? es_soporte() : in_array(rol_actual(), $opcion["roles"], true))) {
+        <?php foreach ($menu as $opcion) { if (isset($opcion["permiso"]) ? call_user_func($opcion["permiso"]) : (isset($opcion["reportes"]) ? puede_ver_reportes() : (isset($opcion["soporte"]) ? es_soporte() : in_array(rol_actual(), $opcion["roles"], true)))) {
             $activa = ($pantalla_actual === $opcion["dir"]); ?>
         <a href="../<?php echo e($opcion["dir"]); ?>/" class="<?php echo $activa ? "activa" : ""; ?>"<?php echo $activa ? ' aria-current="page"' : ""; ?>>
             <?php echo icono($opcion["icono"]); ?>

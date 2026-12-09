@@ -32,6 +32,7 @@
             }
             $admin = usuario_actual_id();
             $usuario->registrar_evento($destino, $admin, "vista_como", "Solo lectura");
+            bitacora("ver_como", "usuario", $destino, "Entró a ver como ".trim($cuenta["usu_nom"]." ".$cuenta["usu_ape"]));
             session_regenerate_id(true);
             $_SESSION["ver_como_admin"]  = $admin;
             $_SESSION["ver_como_nombre"] = trim(($_SESSION["usu_nom"] ?? "")." ".($_SESSION["usu_ape"] ?? ""));
@@ -70,6 +71,7 @@
                 cuenta_error("No puedes usar la contraseña temporal. Elige una nueva.");
             }
             $usuario->definir_pass(usuario_actual_id(), $nueva, "pass_creada");
+            bitacora("contrasena_creada", "usuario", usuario_actual_id(), "Reemplazó su contraseña temporal");
             session_regenerate_id(true);
             echo json_encode(array("status" => "ok"));
             break;

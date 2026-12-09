@@ -102,6 +102,8 @@
                 }
                 break;
             }
+            bitacora($es_alta ? "usuario_creado" : "usuario_editado", "usuario", (int)$usu_id, $usu_usuario." · tipo de cuenta ".$rol_id);
+            if ($usu_pass !== "" && (int)$usu_id !== usuario_actual_id()){ bitacora("contrasena_temporal", "usuario", (int)$usu_id, $usu_usuario." · asignada por el administrador"); }
             echo json_encode(array("status" => "ok", "usu_id" => (int)$usu_id));
             break;
 
@@ -143,6 +145,7 @@
                 break;
             }
             $usuario->delete_usuario($usu_id);
+            bitacora("usuario_eliminado", "usuario", $usu_id);
             echo json_encode(array("status" => "ok"));
             break;
 
@@ -187,6 +190,7 @@
                 break;
             }
             if ($usuario->cambiar_pass(usuario_actual_id(), $actual, $nueva)){
+                bitacora("contrasena_cambiada", "usuario", usuario_actual_id(), "Desde Mi perfil");
                 echo json_encode(array("status" => "ok"));
             } else {
                 json_error("La contraseña actual no es correcta.");
@@ -233,6 +237,7 @@
                 break;
             }
             $temporal = $usuario->generar_temporal($destino, usuario_actual_id());
+            bitacora("contrasena_temporal", "usuario", $destino, trim($cuenta["usu_nom"]." ".$cuenta["usu_ape"])." · desde Cuentas");
             /* Se devuelve una sola vez para dictarla; no queda guardada en claro */
             echo json_encode(array("status" => "ok", "temporal" => $temporal, "horas" => Usuario::HORAS_TEMPORAL,
                                    "nombre" => trim($cuenta["usu_nom"]." ".$cuenta["usu_ape"])));

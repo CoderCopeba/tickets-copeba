@@ -97,6 +97,17 @@ class Inicio extends Conectar {
        - actividades pendientes de su planificación para hoy (o atrasadas del periodo vigente),
        - tickets Críticos abiertos asignados a la persona o sin asignar (solo quien atiende tickets).
        La fecha "hoy" se calcula en hora de Guatemala (la base está en UTC). */
+    /* Mis solicitudes de compra en curso (y las cerradas en los últimos 7 días) */
+    public function mis_compras($usu_id){
+        return $this->todos("
+            SELECT s.sol_id, s.sol_estado, s.sol_total_est, s.fech_crea,
+                   (SELECT GROUP_CONCAT(CONCAT(r.ren_cantidad, 'x ', r.ren_descrip) ORDER BY r.ren_id SEPARATOR ' · ')
+                      FROM td_solicitud_renglon r WHERE r.sol_id = s.sol_id AND r.est = 1) AS resumen
+            FROM tm_solicitud_compra s
+            WHERE s.usu_id = ? AND (s.sol_estado NOT IN ('liquidada', 'rechazada', 'cancelada') OR s.fech_modi >= now() - INTERVAL 7 DAY)
+            ORDER BY s.sol_id DESC LIMIT 20", array((int)$usu_id));
+    }
+
     public function mi_dia($usu_id, $con_criticos){
         $hoy = (new DateTime("now", new DateTimeZone("America/Guatemala")))->format("Y-m-d");
         $sql = "

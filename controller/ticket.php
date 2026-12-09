@@ -93,6 +93,7 @@
             $nombre = adjunto_nombre_libre($ruta, $archivo["nombre"]);
             if (move_uploaded_file($archivo["tmp"], $ruta.$nombre)){
                 $documento->insert_documento($tick_id, $nombre, $tickd_id);
+                bitacora("documento_subido", "ticket", (int)$tick_id, $nombre);
             }else{
                 error_log("No se pudo mover el adjunto del ticket ".(int)$tick_id);
             }
@@ -126,6 +127,41 @@
                 (new Email())->$tipo((int)$tick_id);
             } catch (Throwable $ex) {
                 error_log("Correo no enviado (ticket ".(int)$tick_id."): ".$ex->getMessage());
+            }
+        });
+    }
+
+    /* Campanita: avisa a quien corresponde DESPUÉS de responder (no hace esperar a nadie).
+       $tipo: nuevo, asignado, respuesta, nota, cerrado, reabierto. notificar() nunca avisa a quien hizo la acción. */
+    function ticket_avisar($tipo, $tick_id){
+        $yo = usuario_actual_id();
+        $es_ti = es_soporte();
+        register_shutdown_function(function () use ($tipo, $tick_id, $yo, $es_ti){
+            ignore_user_abort(true);
+            if (session_status() === PHP_SESSION_ACTIVE){ session_write_close(); }
+            while (ob_get_level() > 0){ ob_end_flush(); }
+            flush();
+            try {
+                $t = (new Ticket())->detalle((int)$tick_id);
+                if ($t === null){ return; }
+                $duenio = (int)$t["usu_id"];
+                $asig = $t["usu_asig"] ? (int)$t["usu_asig"] : 0;
+                $agentes = function (){ return array_map("intval", array_column((new Area())->agentes(), "usu_id")); };
+                $folio = "#".str_pad((string)$t["tick_id"], 5, "0", STR_PAD_LEFT);
+                $quien = nombre_sesion();
+                switch ($tipo){
+                    case "nuevo":     $para = $asig ? array($asig) : $agentes(); $titulo = "Ticket nuevo ".$folio." (".$t["prio_nom"].")"; $texto = $t["tick_titulo"]." · ".trim($t["usu_nom"]." ".$t["usu_ape"]); break;
+                    case "asignado":  $para = array($asig); $titulo = "Te asignaron el ticket ".$folio; $texto = $t["tick_titulo"]; break;
+                    case "respuesta": $para = ($es_ti && $yo !== $duenio) ? array($duenio) : ($asig ? array($asig) : $agentes());
+                                      $titulo = $quien." respondió el ticket ".$folio; $texto = $t["tick_titulo"]; break;
+                    case "nota":      $para = $asig ? array($asig) : array(); $titulo = "Nota interna en ".$folio; $texto = $quien.": ".$t["tick_titulo"]; break;
+                    case "cerrado":   $para = array($duenio, $asig); $titulo = "Ticket cerrado ".$folio; $texto = $t["tick_titulo"]." · por ".$quien; break;
+                    case "reabierto": $para = $asig ? array($asig) : $agentes(); $titulo = "Ticket reabierto ".$folio; $texto = $t["tick_titulo"]." · por ".$quien; break;
+                    default: return;
+                }
+                notificar(array_filter($para), "ticket_".$tipo, $titulo, mb_substr($texto, 0, 250), "../DetalleTicket/?ID=".(int)$t["tick_id"], (int)$t["tick_id"]);
+            } catch (Throwable $ex) {
+                error_log("Aviso de ticket no enviado (".(int)$tick_id."): ".$ex->getMessage());
             }
         });
     }
@@ -197,6 +233,7 @@
             if (is_array($datos) && count($datos) > 0){
                 adjuntos_guardar($archivos, (int)$datos[0]["tick_id"], null, $documento);
                 correo_al_terminar("ticket_abierto", (int)$datos[0]["tick_id"]);
+                ticket_avisar("nuevo", (int)$datos[0]["tick_id"]);
             }
             echo json_encode($datos);
         break;
@@ -290,6 +327,7 @@
             /* el autor SIEMPRE es el usuario de la sesión */
             $tickd_id = $ticket->insert_ticketdetalle($tick_id, usuario_actual_id(), $tickd_descrip, $tipo);
             adjuntos_guardar($archivos, $tick_id, $tickd_id, $documento);
+            ticket_avisar($tipo, $tick_id);
             ticket_ok();
         break;
 
@@ -300,6 +338,7 @@
             $ticket->cambiar_estado($tick_id, "Cerrado");
             $ticket->insert_evento($tick_id, usuario_actual_id(), "Ticket cerrado por ".nombre_sesion());
             correo_al_terminar("ticket_cerrado", $tick_id);
+            ticket_avisar("cerrado", $tick_id);
             ticket_ok();
         break;
 
@@ -307,6 +346,7 @@
             $tick_id = requiere_acceso_ticket($ticket, $_POST["tick_id"] ?? 0);
             $ticket->cambiar_estado($tick_id, "Abierto");
             $ticket->insert_evento($tick_id, usuario_actual_id(), "Ticket reabierto por ".nombre_sesion());
+            ticket_avisar("reabierto", $tick_id);
             ticket_ok();
         break;
 
@@ -323,6 +363,7 @@
             $nombre  = trim(($destino[0]["usu_nom"] ?? "")." ".($destino[0]["usu_ape"] ?? ""));
             $ticket->insert_evento($tick_id, usuario_actual_id(), "Ticket asignado a ".$nombre." por ".nombre_sesion());
             correo_al_terminar("ticket_asignado", $tick_id);
+            ticket_avisar("asignado", $tick_id);
             ticket_ok();
         break;
 

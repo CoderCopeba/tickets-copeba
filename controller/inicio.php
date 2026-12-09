@@ -17,6 +17,7 @@
                 $datos = $inicio->resumen_usuario(usuario_actual_id());
             }
             $datos["mi_dia"] = $inicio->mi_dia(usuario_actual_id(), es_soporte());
+            $datos["mis_compras"] = $inicio->mis_compras(usuario_actual_id());
             $datos["vista"] =es_admin() ? "admin" : (es_soporte() ? "soporte" : "usuario");
             echo json_encode($datos);
             break;

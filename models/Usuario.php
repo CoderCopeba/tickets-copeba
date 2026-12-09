@@ -116,6 +116,10 @@
 
             if (!$ok){
                 login_fallo($usu_usuario);
+                /* Bitácora: cada intento fallido y, si con este se bloquea, también el bloqueo */
+                $quien = is_array($fila) ? (int)$fila["usu_id"] : null;
+                bitacora("login_fallido", "usuario", $quien, "Usuario escrito: ".mb_substr($usu_usuario, 0, 60), $quien);
+                if (login_bloqueado($usu_usuario)){ bitacora("login_bloqueado", "usuario", $quien, "Bloqueo de 15 min: ".mb_substr($usu_usuario, 0, 60), $quien); }
                 return array("resultado" => "fallo", "cuenta" => null);
             }
             /* Temporal vencida: no sirve, hay que pedir otra a Informática */
@@ -227,10 +231,10 @@
             $sql = parent::conexion()->prepare("
                 SELECT u.rol_id, u.usu_nom, u.usu_ape, u.usu_pass_temporal,
                        u.usu_usuario, u.usu_nom_pref, u.usu_foto, u.usu_tema, u.usu_inicio,
-                       EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
-                              WHERE au.usu_id = u.usu_id AND au.est = 1 AND a.est = 1 AND a.area_atiende = 1) AS atiende,
-                       EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
-                              WHERE au.usu_id = u.usu_id AND au.est = 1 AND au.fun_id = 1 AND a.area_nom = ?) AS responsable_reportes
+                       ".SQL_PERMISOS_CUENTA.",
+                       (EXISTS(SELECT 1 FROM tm_bodega b INNER JOIN td_area_usuario au ON au.area_id = b.area_id AND au.sede_id = b.sede_id
+                               WHERE b.est = 1 AND au.usu_id = u.usu_id AND au.est = 1 AND au.fun_id IN (1, 2, 3))
+                        OR EXISTS(SELECT 1 FROM td_bodega_encargado e WHERE e.usu_id = u.usu_id AND e.est = 1)) AS maneja_bodega
                 FROM tm_usuario u
                 WHERE u.usu_id = ? AND u.est = 1");
             $sql->execute(array((string)$area_reportes, (int)$usu_id));
@@ -239,6 +243,9 @@
             $f["rol_id"] = (int)$f["rol_id"];
             $f["atiende"] = (int)$f["atiende"] === 1;
             $f["responsable_reportes"] = (int)$f["responsable_reportes"] === 1;
+            $f["maneja_bodega"] = (int)$f["maneja_bodega"] === 1;
+            $f["jefe_sede"] = (int)$f["jefe_sede"] === 1;
+            $f["revisor"] = (int)$f["revisor"] === 1;
             return $f;
         }
 
@@ -412,6 +419,13 @@
         }
 
         /* ¿Coincide con la contraseña guardada? (para no "cambiar" a la misma temporal) */
+        /* ID de RustDesk de la cuenta (respaldo si el equipo no lo tiene en Activos) */
+        public function rustdesk_id($usu_id){
+            $stmt = parent::conexion()->prepare("SELECT usu_rustdesk_id FROM tm_usuario WHERE usu_id = ?");
+            $stmt->execute(array((int)$usu_id));
+            return (string)$stmt->fetchColumn();
+        }
+
         public function es_pass_actual($usu_id, $pass){
             $stmt = parent::conexion()->prepare("SELECT usu_pass FROM tm_usuario WHERE usu_id = ?");
             $stmt->execute(array((int)$usu_id));
