@@ -1484,3 +1484,30 @@ html:not([data-oscuro]) .cp-logo-oscuro, html[data-oscuro] .cp-logo-claro { disp
 
 /* ===== Documentos ===== */
 .cp-doc-carpeta td { background: var(--cp-fondo-suave); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--cp-texto-suave); padding-top: 8px; padding-bottom: 8px; }
+
+/* ===== Menú lateral por grupos desplegables ===== */
+.cp-side-menu { overflow-y: auto; min-height: 0; flex: 1 1 auto; align-content: start; }
+.cp-side-grupo summary {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; cursor: pointer;
+    color: var(--cp-texto); font-size: 13.5px; font-weight: 600; list-style: none; user-select: none;
+}
+.cp-side-grupo summary::-webkit-details-marker { display: none; }
+.cp-side-grupo summary svg { color: var(--cp-texto-suave); flex: none; }
+.cp-side-grupo summary:hover { background: rgba(0, 0, 0, .04); }
+.cp-side-grupo.con-activa > summary { color: var(--cp-verde-oscuro); }
+.cp-side-flecha { margin-left: auto; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    transform: rotate(45deg); opacity: .55; transition: transform .18s; margin-top: -4px; }
+.cp-side-grupo[open] .cp-side-flecha { transform: rotate(-135deg); margin-top: 4px; }
+.cp-side-sub { display: grid; gap: 2px; margin: 2px 0 6px 21px; padding-left: 10px; border-left: 1px solid var(--cp-borde); }
+.cp-side-sub a { padding: 7px 10px; font-size: 13px; }
+
+/* Compras: comentarios y opción sugerida */
+.cp-comentarios { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.cp-comentarios li { padding: 8px 10px; border-radius: 8px; background: var(--cp-fondo-suave); font-size: 13px; }
+.cp-comentarios li.mio { border-left: 3px solid var(--cp-verde-oscuro); }
+.cp-comentar { display: flex; gap: 8px; align-items: flex-end; }
+.cp-comentar textarea { flex: 1; resize: vertical; }
+.cp-sol-opcion { margin: 8px 0; padding: 8px 12px; border: 1px dashed var(--cp-borde); border-radius: 8px; }
+.cp-sol-opcion summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.cp-sol-opcion[open] summary { margin-bottom: 8px; }
+.cp-rep-seccion { font-size: 18px; margin: 28px 0 12px; padding-top: 16px; border-top: 1px solid var(--cp-borde); }

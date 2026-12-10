@@ -1,6 +1,7 @@
 <?php
     require_once("../../config/conexion.php");
     requiere_sesion("vista");
+    if (!puede_usar_documentos()){ auth_denegar(403, "vista", "Documentos se activa por persona: pide a Informática el permiso \"Usar Documentos\" para tu área."); }
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -31,7 +32,10 @@
                 <section class="cp-tarjeta cp-panel">
                     <div class="cp-fila-sb" style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px">
                         <h2 class="cp-panel-titulo" style="margin:0" id="titulo_espacio">Elige un área</h2>
-                        <input type="search" class="cp-control" id="buscar" placeholder="Buscar documento o carpeta…" style="max-width:280px" aria-label="Buscar documento">
+                        <span style="display:flex;gap:8px;align-items:center">
+                            <button type="button" class="cp-btn cp-btn-borde cp-btn-chico" id="btn_compartir" hidden>Compartir</button>
+                            <input type="search" class="cp-control" id="buscar" placeholder="Buscar documento o carpeta…" style="max-width:260px" aria-label="Buscar documento">
+                        </span>
                     </div>
                     <p class="cp-ayuda-caja" id="aviso_editor" hidden>El editor en línea (Word, Excel, PowerPoint) aún no está activado: por ahora descarga el archivo, edítalo y súbelo como versión nueva.</p>
                     <div id="documentos"><p class="cp-vacio">Elige un área para ver sus documentos.</p></div>
@@ -69,6 +73,21 @@
         <header><h2 id="dlg_ver_t">Versiones</h2><p>Cada cambio queda guardado; puedes abrir cualquier versión anterior.</p></header>
         <div class="cp-dialogo-cuerpo" id="versiones"></div>
         <footer><button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cerrar</button></footer>
+    </dialog>
+    <!-- Compartir el área con personas de fuera (Responsable/Suplente o admin) -->
+    <dialog class="cp-dialogo" id="dlg_compartir" aria-labelledby="dlg_comp_t">
+        <form id="form_compartir" method="dialog" novalidate>
+            <header><h2 id="dlg_comp_t">Compartir documentos</h2><p>Por defecto solo los ve tu área. Aquí agregas a alguien de fuera (por ejemplo, Auditoría o Gerencia).</p></header>
+            <div class="cp-dialogo-cuerpo">
+                <ul class="cp-lista-simple" id="accesos"></ul>
+                <div class="cp-campo"><label for="comp_usu">Agregar persona</label><select class="cp-control" id="comp_usu" name="usu_id"></select></div>
+                <label class="cp-permiso-fila" style="grid-template-columns:22px 1fr"><input type="checkbox" name="editar" value="1"><span><strong>También puede subir versiones</strong><small class="cp-bloque">Si no, solo ve y descarga.</small></span></label>
+            </div>
+            <footer>
+                <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cerrar</button>
+                <button type="submit" class="cp-btn cp-btn-primario">Compartir</button>
+            </footer>
+        </form>
     </dialog>
     <datalist id="carpetas"></datalist>
 

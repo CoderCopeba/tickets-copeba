@@ -1,22 +1,43 @@
 <?php
     /* Menú lateral común según el rol. Ocultar opciones es solo comodidad:
        cada vista y cada controlador comprueban el permiso en el servidor. */
+    /* Grupos desplegables: así el menú no se queda sin espacio al crecer.
+       Un grupo con una sola opción visible se muestra como opción suelta. */
     $menu = array(
-        array("dir" => "Home",            "texto" => "Inicio",       "icono" => "inicio",   "roles" => ROLES_VALIDOS),
-        array("dir" => "NuevoTicket",     "texto" => "Nuevo ticket", "icono" => "nuevo",    "roles" => ROLES_VALIDOS),
-        array("dir" => "ConsultarTicket", "texto" => "Tickets",      "icono" => "ticket",  "roles" => ROLES_VALIDOS),
-        array("dir" => "Tareas",          "texto" => "Tareas",       "icono" => "tareas",   "roles" => ROLES_VALIDOS),
-        array("dir" => "Planificacion",   "texto" => "Planificación", "icono" => "calendario", "roles" => ROLES_VALIDOS),
-        array("dir" => "Documentos",      "texto" => "Documentos",   "icono" => "adjunto",  "roles" => ROLES_VALIDOS),
-        array("dir" => "Compras",         "texto" => "Compras",      "icono" => "compras",  "roles" => ROLES_VALIDOS),
-        array("dir" => "Bodega",          "texto" => "Bodega",       "icono" => "bodega",   "permiso" => "maneja_bodega"),
-        array("dir" => "Reportes",        "texto" => "Reportes",     "icono" => "reportes", "reportes" => true),
-        array("dir" => "ControlUsuarios", "texto" => "Cuentas",      "icono" => "llave",    "soporte" => true),
-        array("dir" => "Bitacora",        "texto" => "Bitácora",     "icono" => "bitacora", "permiso" => "puede_ver_bitacora"),
-        array("dir" => "MntUsuario",      "texto" => "Usuarios",     "icono" => "usuarios", "roles" => array(ROL_ADMIN)),
-        array("dir" => "MntArea",         "texto" => "Áreas y sedes", "icono" => "areas",    "roles" => array(ROL_ADMIN)),
-        array("dir" => "Permisos",        "texto" => "Permisos",     "icono" => "llave",    "roles" => array(ROL_ADMIN)),
+        array("dir" => "Home", "texto" => "Inicio", "icono" => "inicio", "roles" => ROLES_VALIDOS),
+        array("grupo" => "Gestión", "icono" => "tareas", "opciones" => array(
+            array("dir" => "NuevoTicket",     "texto" => "Nuevo ticket", "icono" => "nuevo",    "roles" => ROLES_VALIDOS),
+            array("dir" => "ConsultarTicket", "texto" => "Tickets",      "icono" => "ticket",   "roles" => ROLES_VALIDOS),
+            array("dir" => "Tareas",          "texto" => "Tareas",       "icono" => "tareas",   "roles" => ROLES_VALIDOS),
+            array("dir" => "Planificacion",   "texto" => "Planificación", "icono" => "calendario", "roles" => ROLES_VALIDOS),
+        )),
+        array("grupo" => "Recursos", "icono" => "bodega", "opciones" => array(
+            array("dir" => "Documentos",      "texto" => "Documentos",   "icono" => "adjunto",  "permiso" => "puede_usar_documentos"),
+            array("dir" => "Compras",         "texto" => "Compras",      "icono" => "compras",  "roles" => ROLES_VALIDOS),
+            array("dir" => "Bodega",          "texto" => "Bodega",       "icono" => "bodega",   "permiso" => "maneja_bodega"),
+        )),
+        array("grupo" => "Control", "icono" => "reportes", "opciones" => array(
+            array("dir" => "Reportes",        "texto" => "Reportes",     "icono" => "reportes", "reportes" => true),
+            array("dir" => "ControlUsuarios", "texto" => "Cuentas",      "icono" => "llave",    "soporte" => true),
+            array("dir" => "Bitacora",        "texto" => "Bitácora",     "icono" => "bitacora", "permiso" => "puede_ver_bitacora"),
+        )),
+        array("grupo" => "Administración", "icono" => "usuarios", "opciones" => array(
+            array("dir" => "MntUsuario",      "texto" => "Usuarios",     "icono" => "usuarios", "roles" => array(ROL_ADMIN)),
+            array("dir" => "MntArea",         "texto" => "Áreas y sedes", "icono" => "areas",   "roles" => array(ROL_ADMIN)),
+            array("dir" => "Permisos",        "texto" => "Permisos",     "icono" => "candado",  "roles" => array(ROL_ADMIN)),
+        )),
     );
+    function nav_visible($o){
+        if (isset($o["permiso"])){ return (bool)call_user_func($o["permiso"]); }
+        if (isset($o["reportes"])){ return puede_ver_reportes(); }
+        if (isset($o["soporte"])){ return es_soporte(); }
+        return in_array(rol_actual(), $o["roles"], true);
+    }
+    function nav_enlace($o, $actual){
+        $activa = ($actual === $o["dir"]);
+        return '<a href="../'.e($o["dir"]).'/" class="'.($activa ? "activa" : "").'"'.($activa ? ' aria-current="page"' : "").'>'
+              .icono($o["icono"]).'<span>'.e($o["texto"]).'</span></a>';
+    }
     /* Carpeta de la pantalla actual, para marcar la opción activa */
     $pantalla_actual = basename(dirname($_SERVER["SCRIPT_NAME"] ?? ""));
     $nombre = trim(($_SESSION["usu_nom"] ?? "")." ".($_SESSION["usu_ape"] ?? ""));
@@ -38,13 +59,17 @@
     </a>
 
     <nav class="cp-side-menu">
-        <?php foreach ($menu as $opcion) { if (isset($opcion["permiso"]) ? call_user_func($opcion["permiso"]) : (isset($opcion["reportes"]) ? puede_ver_reportes() : (isset($opcion["soporte"]) ? es_soporte() : in_array(rol_actual(), $opcion["roles"], true)))) {
-            $activa = ($pantalla_actual === $opcion["dir"]); ?>
-        <a href="../<?php echo e($opcion["dir"]); ?>/" class="<?php echo $activa ? "activa" : ""; ?>"<?php echo $activa ? ' aria-current="page"' : ""; ?>>
-            <?php echo icono($opcion["icono"]); ?>
-            <span><?php echo e($opcion["texto"]); ?></span>
-        </a>
-        <?php } } ?>
+        <?php foreach ($menu as $m) {
+            if (!isset($m["grupo"])) { if (nav_visible($m)) { echo nav_enlace($m, $pantalla_actual); } continue; }
+            $visibles = array_values(array_filter($m["opciones"], "nav_visible"));
+            if (!$visibles) { continue; }
+            if (count($visibles) === 1) { echo nav_enlace($visibles[0], $pantalla_actual); continue; }
+            $abierto = in_array($pantalla_actual, array_column($visibles, "dir"), true); ?>
+        <details class="cp-side-grupo<?php echo $abierto ? " con-activa" : ""; ?>" data-grupo="<?php echo e($m["grupo"]); ?>"<?php echo $abierto ? " open" : ""; ?>>
+            <summary><?php echo icono($m["icono"]); ?><span><?php echo e($m["grupo"]); ?></span><span class="cp-side-flecha" aria-hidden="true"></span></summary>
+            <div class="cp-side-sub"><?php foreach ($visibles as $o) { echo nav_enlace($o, $pantalla_actual); } ?></div>
+        </details>
+        <?php } ?>
     </nav>
 
     <div class="cp-side-usuario">
@@ -61,3 +86,17 @@
     </div>
 </aside>
 <div class="cp-side-fondo" id="cp_side_fondo"></div>
+<script>
+    /* Recuerda qué grupos dejó abiertos la persona (el de la pantalla actual siempre se abre) */
+    (function () {
+        var g = document.querySelectorAll('.cp-side-grupo'), guardado = {};
+        try { guardado = JSON.parse(localStorage.getItem('cp_menu_grupos') || '{}'); } catch (e) { }
+        g.forEach(function (d) {
+            if (!d.classList.contains('con-activa') && guardado[d.dataset.grupo]) { d.open = true; }
+            d.addEventListener('toggle', function () {
+                guardado[d.dataset.grupo] = d.open;
+                localStorage.setItem('cp_menu_grupos', JSON.stringify(guardado));
+            });
+        });
+    })();
+</script>

@@ -10,11 +10,11 @@
     $docs = new DocumentoArea();
     $d = $docs->documento((int)($_GET["id"] ?? 0));
     if ($d === null){ auth_denegar(404, "vista", "El documento no existe."); }
-    $fun = $docs->funcion(usuario_actual_id(), $d["area_id"], $d["sede_id"]);
-    if (!es_admin() && $fun === null && !tiene_permiso("reportes_ver")){ auth_denegar(403, "vista", "No tienes acceso a los documentos de esta área."); }
+    $nivel = $docs->nivel(usuario_actual_id(), $d["area_id"], $d["sede_id"], es_admin(), tiene_permiso("documentos_usar"));
+    if ($nivel === null){ auth_denegar(403, "vista", "No tienes acceso a los documentos de esta área."); }
     $ext = strtolower(pathinfo((string)$d["arch_nombre"], PATHINFO_EXTENSION));
     if (!isset(OO_TIPOS[$ext])){ auth_denegar(404, "vista", "Este tipo de archivo no se abre en el editor."); }
-    $puede_editar = (es_admin() || ($fun !== null && $fun <= 3)) && in_array($ext, OO_EDITABLES, true) && !viendo_como();
+    $puede_editar = DocumentoArea::alcanza($nivel, "editar") && in_array($ext, OO_EDITABLES, true) && !viendo_como();
 
     $yo = usuario_actual_id();
     $exp = time() + 6 * 3600;

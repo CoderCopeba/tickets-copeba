@@ -1,44 +1,98 @@
 <?php
     /* Documentos por área con versiones (pantalla Documentos).
        Espacio = área + sede (sede NULL si el área no existe por sede).
-       Ven: integrantes del espacio, el Administrador del sistema y quien ve reportes (Gerencia).
-       Suben y editan: integrantes no pasantes (función 1, 2 o 3). Quitan: Responsable o Suplente.
+       Por defecto SOLO los ve su área, y solo quien tiene el permiso "Usar Documentos".
+       El Responsable/Suplente (o el admin) puede compartir el espacio con otras personas
+       (td_documento_acceso), para ver o también subir versiones.
+       Niveles: "jefe" (Responsable/Suplente o admin: además quita y comparte), "editar", "ver".
        Nada se borra: cada cambio es una versión nueva y "quitar" solo lo oculta (est = 0). */
     class DocumentoArea extends Conectar{
 
         private function todos($sql, array $p = array()){ $s = $this->Conexion()->prepare($sql); $s->execute($p); return $s->fetchAll(PDO::FETCH_ASSOC); }
         private function fila($sql, array $p = array()){ $r = $this->todos($sql, $p); return $r ? $r[0] : null; }
+        private static function sede($v){ return $v === null ? null : (int)$v; }
 
-        /* Espacios de la persona (con su función) y, si $todos, todos los espacios con integrantes. Una consulta. */
-        public function espacios($usu_id, $todos){
-            $filas = $this->todos("
-                SELECT a.area_id, a.area_nom, IF(a.area_por_sede = 1, au.sede_id, NULL) AS sede_id,
-                       IF(a.area_por_sede = 1, se.sede_nom, NULL) AS sede_nom,
-                       MIN(IF(au.usu_id = ?, au.fun_id, 99)) AS fun_id
-                FROM td_area_usuario au
-                INNER JOIN tm_area a ON a.area_id = au.area_id AND a.est = 1
-                INNER JOIN tm_sede se ON se.sede_id = au.sede_id
-                WHERE au.est = 1 ".($todos ? "" : "AND au.usu_id = ?")."
-                GROUP BY a.area_id, a.area_nom, IF(a.area_por_sede = 1, au.sede_id, NULL), IF(a.area_por_sede = 1, se.sede_nom, NULL)
-                ORDER BY a.area_nom, sede_nom", $todos ? array((int)$usu_id) : array((int)$usu_id, (int)$usu_id));
+        const NIVELES = array("ver" => 1, "editar" => 2, "jefe" => 3);
+        private static function nivel_de_funcion($fun){ return $fun === null ? null : ((int)$fun <= 2 ? "jefe" : ((int)$fun === 3 ? "editar" : "ver")); }
+        private static function mayor($a, $b){ if ($a === null){ return $b; } if ($b === null){ return $a; } return self::NIVELES[$a] >= self::NIVELES[$b] ? $a : $b; }
+
+        /* Espacios que la persona puede abrir, con su nivel y cuántos documentos tienen.
+           $propia: tiene el permiso "Usar Documentos" (ve su propia área). */
+        public function espacios($usu_id, $es_admin, $propia){
+            $grupo = "GROUP BY a.area_id, a.area_nom, IF(a.area_por_sede = 1, au.sede_id, NULL), IF(a.area_por_sede = 1, se.sede_nom, NULL)";
+            $sel = "SELECT a.area_id, a.area_nom, IF(a.area_por_sede = 1, au.sede_id, NULL) AS sede_id, IF(a.area_por_sede = 1, se.sede_nom, NULL) AS sede_nom";
+            $de = "FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id AND a.est = 1 INNER JOIN tm_sede se ON se.sede_id = au.sede_id WHERE au.est = 1";
+            $lista = array();
+            if ($es_admin){
+                foreach ($this->todos($sel." ".$de." ".$grupo) as $f){ $f["nivel"] = "jefe"; $lista[$f["area_id"]."-".$f["sede_id"]] = $f; }
+            } else {
+                if ($propia){
+                    foreach ($this->todos($sel.", MIN(au.fun_id) AS fun_id ".$de." AND au.usu_id = ? ".$grupo, array((int)$usu_id)) as $f){
+                        $f["nivel"] = self::nivel_de_funcion($f["fun_id"]); unset($f["fun_id"]);
+                        $lista[$f["area_id"]."-".$f["sede_id"]] = $f;
+                    }
+                }
+                foreach ($this->todos("
+                    SELECT da.area_id, a.area_nom, da.sede_id, se.sede_nom, MAX(da.acc_editar) AS editar
+                    FROM td_documento_acceso da INNER JOIN tm_area a ON a.area_id = da.area_id AND a.est = 1
+                    LEFT JOIN tm_sede se ON se.sede_id = da.sede_id
+                    WHERE da.usu_id = ? AND da.est = 1 GROUP BY da.area_id, a.area_nom, da.sede_id, se.sede_nom", array((int)$usu_id)) as $f){
+                    $k = $f["area_id"]."-".$f["sede_id"];
+                    $nivel = (int)$f["editar"] === 1 ? "editar" : "ver";
+                    if (isset($lista[$k])){ $lista[$k]["nivel"] = self::mayor($lista[$k]["nivel"], $nivel); continue; }
+                    unset($f["editar"]); $f["nivel"] = $nivel; $f["compartido"] = true;
+                    $lista[$k] = $f;
+                }
+            }
             $cuenta = array();
             foreach ($this->todos("SELECT area_id, sede_id, COUNT(*) AS n FROM tm_documento_area WHERE est = 1 GROUP BY area_id, sede_id") as $c){
                 $cuenta[$c["area_id"]."-".$c["sede_id"]] = (int)$c["n"];
             }
-            foreach ($filas as &$f){
-                $f["fun_id"] = (int)$f["fun_id"] === 99 ? null : (int)$f["fun_id"];
-                $f["documentos"] = $cuenta[$f["area_id"]."-".$f["sede_id"]] ?? 0;
-            }
-            return $filas;
+            foreach ($lista as $k => &$f){ $f["documentos"] = $cuenta[$k] ?? 0; }
+            unset($f);
+            $lista = array_values($lista);
+            usort($lista, function ($x, $y){ return strcmp($x["area_nom"].$x["sede_nom"], $y["area_nom"].$y["sede_nom"]); });
+            return $lista;
         }
 
-        /* Función de la persona en un espacio (1 Responsable … 4 Pasante) o null si no es integrante */
-        public function funcion($usu_id, $area_id, $sede_id){
+        /* Nivel de la persona en un espacio ("jefe", "editar", "ver") o null. Una consulta. */
+        public function nivel($usu_id, $area_id, $sede_id, $es_admin, $propia){
+            if ($es_admin){ return "jefe"; }
             $f = $this->fila("
-                SELECT MIN(au.fun_id) AS fun_id FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
-                WHERE au.usu_id = ? AND au.est = 1 AND au.area_id = ? AND (a.area_por_sede = 0 OR au.sede_id <=> ?)",
-                array((int)$usu_id, (int)$area_id, $sede_id === null ? null : (int)$sede_id));
-            return $f && $f["fun_id"] !== null ? (int)$f["fun_id"] : null;
+                SELECT (SELECT MIN(au.fun_id) FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
+                         WHERE au.usu_id = ? AND au.est = 1 AND au.area_id = ? AND (a.area_por_sede = 0 OR au.sede_id <=> ?)) AS fun_id,
+                       (SELECT MAX(da.acc_editar) FROM td_documento_acceso da
+                         WHERE da.usu_id = ? AND da.est = 1 AND da.area_id = ? AND da.sede_id <=> ?) AS editar",
+                array((int)$usu_id, (int)$area_id, self::sede($sede_id), (int)$usu_id, (int)$area_id, self::sede($sede_id)));
+            $propio = $propia ? self::nivel_de_funcion($f["fun_id"]) : null;
+            $compartido = $f["editar"] === null ? null : ((int)$f["editar"] === 1 ? "editar" : "ver");
+            return self::mayor($propio, $compartido);
+        }
+        public static function alcanza($nivel, $requerido){ return $nivel !== null && self::NIVELES[$nivel] >= self::NIVELES[$requerido]; }
+
+        /* ---------- Compartir el espacio con personas de fuera ---------- */
+        public function accesos($area_id, $sede_id){
+            return $this->todos("
+                SELECT da.acc_id, da.usu_id, da.acc_editar, da.fech_crea, TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS nombre, u.usu_usuario,
+                       TRIM(CONCAT(c.usu_nom, ' ', c.usu_ape)) AS compartio
+                FROM td_documento_acceso da INNER JOIN tm_usuario u ON u.usu_id = da.usu_id AND u.est = 1
+                INNER JOIN tm_usuario c ON c.usu_id = da.usu_crea
+                WHERE da.area_id = ? AND da.sede_id <=> ? AND da.est = 1 ORDER BY u.usu_nom", array((int)$area_id, self::sede($sede_id)));
+        }
+        public function acceso($acc_id){ return $this->fila("SELECT * FROM td_documento_acceso WHERE acc_id = ? AND est = 1", array((int)$acc_id)); }
+        public function dar_acceso($area_id, $sede_id, $usu_id, $editar, $quien){
+            $f = $this->fila("SELECT acc_id FROM td_documento_acceso WHERE area_id = ? AND sede_id <=> ? AND usu_id = ? ORDER BY acc_id LIMIT 1",
+                             array((int)$area_id, self::sede($sede_id), (int)$usu_id));
+            if ($f){
+                $this->Conexion()->prepare("UPDATE td_documento_acceso SET est = 1, acc_editar = ?, usu_crea = ?, fech_crea = NOW() WHERE acc_id = ?")
+                    ->execute(array($editar ? 1 : 0, (int)$quien, (int)$f["acc_id"]));
+            } else {
+                $this->Conexion()->prepare("INSERT INTO td_documento_acceso (area_id, sede_id, usu_id, acc_editar, usu_crea) VALUES (?, ?, ?, ?, ?)")
+                    ->execute(array((int)$area_id, self::sede($sede_id), (int)$usu_id, $editar ? 1 : 0, (int)$quien));
+            }
+        }
+        public function quitar_acceso($acc_id){
+            $this->Conexion()->prepare("UPDATE td_documento_acceso SET est = 0 WHERE acc_id = ?")->execute(array((int)$acc_id));
         }
 
         const SQL_DOC = "

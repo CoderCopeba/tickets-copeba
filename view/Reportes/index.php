@@ -91,6 +91,53 @@
                 </table>
             </section>
 
+            <!-- ===== Compras ===== -->
+            <h2 class="cp-rep-seccion">Compras</h2>
+            <section class="cp-kpis" id="com_indicadores" aria-label="Indicadores de compras"></section>
+            <div class="cp-rejilla dos">
+                <section class="cp-tarjeta cp-panel">
+                    <div class="cp-seccion-titulo"><div><h2>Gasto por área</h2><p>Monto comprado o estimado según el área que pidió</p></div></div>
+                    <div class="cp-barras-h" id="com_areas"></div>
+                </section>
+                <section class="cp-tarjeta cp-panel">
+                    <div class="cp-seccion-titulo"><div><h2>Gasto por categoría</h2><p>Qué se compra más</p></div></div>
+                    <div class="cp-barras-h" id="com_categorias"></div>
+                </section>
+                <section class="cp-tarjeta cp-panel">
+                    <div class="cp-seccion-titulo"><div><h2>Proveedores</h2><p>Monto facturado en el período</p></div></div>
+                    <div class="cp-barras-h" id="com_proveedores"></div>
+                </section>
+                <section class="cp-tarjeta cp-panel">
+                    <div class="cp-seccion-titulo"><div><h2>Solicitudes por estado</h2><p>Dónde están las del período</p></div></div>
+                    <div class="cp-barras-h" id="com_estados"></div>
+                </section>
+            </div>
+
+            <!-- ===== Bodega ===== -->
+            <h2 class="cp-rep-seccion">Bodega e inventario</h2>
+            <section class="cp-kpis" id="bod_indicadores" aria-label="Indicadores de bodega"></section>
+            <div class="cp-rejilla dos">
+                <section class="cp-tarjeta cp-panel">
+                    <div class="cp-seccion-titulo"><div><h2>Entregado por área</h2><p>Unidades que salieron de bodega</p></div></div>
+                    <div class="cp-barras-h" id="bod_areas"></div>
+                </section>
+                <section class="cp-tarjeta cp-panel">
+                    <div class="cp-seccion-titulo"><div><h2>Artículos más entregados</h2><p>Para planificar compras</p></div></div>
+                    <div class="cp-barras-h" id="bod_articulos"></div>
+                </section>
+                <section class="cp-tarjeta cp-panel">
+                    <div class="cp-seccion-titulo"><div><h2>Movimientos por bodega</h2><p>Entradas, salidas, traslados y conteos</p></div></div>
+                    <div class="cp-barras-h" id="bod_bodegas"></div>
+                </section>
+                <section class="cp-tarjeta cp-tabla-caja">
+                    <div class="cp-seccion-titulo cp-tabla-titulo"><div><h2>Debajo del mínimo hoy</h2><p>Lo que conviene pedir</p></div></div>
+                    <table class="cp-tabla">
+                        <thead><tr><th>Artículo</th><th>Bodega</th><th class="cp-der">Hay</th><th class="cp-der">Mínimo</th></tr></thead>
+                        <tbody id="bod_minimo"></tbody>
+                    </table>
+                </section>
+            </div>
+
             <div class="cp-tooltip" id="tooltip" role="tooltip" hidden></div>
         </div>
     </div>

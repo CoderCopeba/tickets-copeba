@@ -286,11 +286,38 @@ class Compra extends Conectar {
         } catch (Exception $e){ $pdo->rollBack(); throw $e; }
     }
 
+    /* Opción de compra / cotización: proveedor, precio, enlace a la tienda y archivo opcional */
     public function agregar_cotizacion($sol_id, array $d){
         $prov = $this->asegurar_proveedor($d["proveedor"]);
-        $this->ejecutar("INSERT INTO td_cotizacion (sol_id, prov_id, cot_proveedor, cot_entrega, cot_garantia, cot_monto, cot_nota, usu_crea)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            array((int)$sol_id, $prov, $d["proveedor"], $d["entrega"], $d["garantia"], $d["monto"], $d["nota"], usuario_actual_id()));
+        $this->ejecutar("INSERT INTO td_cotizacion (sol_id, prov_id, cot_proveedor, cot_entrega, cot_garantia, cot_monto, cot_nota, cot_enlace, arch_id, usu_crea)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            array((int)$sol_id, $prov, $d["proveedor"], $d["entrega"], $d["garantia"], $d["monto"], $d["nota"], $d["enlace"] ?? null, $d["arch_id"] ?? null, usuario_actual_id()));
+    }
+
+    /* ===== Comentarios: conversación de la solicitud (aparte de las decisiones) ===== */
+    public function comentarios($sol_id){
+        return $this->todos("SELECT c.com_id, c.com_texto, c.fech_crea, c.usu_id, TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS persona
+                             FROM td_solicitud_comentario c INNER JOIN tm_usuario u ON u.usu_id = c.usu_id
+                             WHERE c.sol_id = ? AND c.est = 1 ORDER BY c.com_id", array((int)$sol_id));
+    }
+
+    public function comentar($sol_id, $usu_id, $texto){
+        $this->ejecutar("INSERT INTO td_solicitud_comentario (sol_id, usu_id, com_texto) VALUES (?, ?, ?)", array((int)$sol_id, (int)$usu_id, $texto));
+    }
+
+    /* Quienes ya participaron (pidió, decidió o comentó): a ellos se avisa de un comentario nuevo */
+    public function participantes($sol_id){
+        $f = $this->todos("SELECT usu_id FROM tm_solicitud_compra WHERE sol_id = ?
+                           UNION SELECT usu_id FROM td_solicitud_paso WHERE sol_id = ?
+                           UNION SELECT usu_id FROM td_solicitud_comentario WHERE sol_id = ? AND est = 1",
+            array((int)$sol_id, (int)$sol_id, (int)$sol_id));
+        return array_map(function ($x){ return (int)$x["usu_id"]; }, $f);
+    }
+
+    /* ¿El archivo es de una cotización? Devuelve sol_id o 0 */
+    public function archivo_cotizacion_de($arch_id){
+        $f = $this->fila("SELECT sol_id FROM td_cotizacion WHERE arch_id = ? AND est = 1 LIMIT 1", array((int)$arch_id));
+        return $f ? (int)$f["sol_id"] : 0;
     }
 
     public function cotizacion($cot_id){

@@ -186,6 +186,7 @@
                 <div class="cp-campo" id="campo_destino"><label for="baja_destino">Institución o escuela beneficiaria</label><input type="text" class="cp-control" id="baja_destino" name="destino" maxlength="200" placeholder="Ej. Escuela Rural Mixta El Progreso"></div>
                 <div class="cp-campo"><label for="baja_motivo">Motivo</label><textarea class="cp-control" id="baja_motivo" name="motivo" maxlength="500" rows="3" placeholder="Ej. Equipo funcional reemplazado"></textarea></div>
                 <div class="cp-campo"><label for="baja_acta">Número de acta</label><input type="text" class="cp-control" id="baja_acta" name="acta" maxlength="40" required></div>
+                <div class="cp-campo"><label for="baja_archivo">Acta firmada (PDF o foto, opcional, máx. 5 MB)</label><input type="file" class="cp-control" id="baja_archivo" name="acta_archivo" accept="application/pdf,image/jpeg,image/png,image/webp"></div>
             </div>
             <footer>
                 <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>
