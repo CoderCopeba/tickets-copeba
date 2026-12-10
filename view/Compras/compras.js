@@ -52,9 +52,19 @@ $(function () {
     $('#form_sol').on('submit', enviarSolicitud);
 
     $('#detalle').on('click', '[data-accion]', accion);
+    $('#detalle').on('submit', '#form_comentario', function (e) {
+        e.preventDefault();
+        var t = $.trim($(this).find('textarea').val());
+        if (!t) { return; }
+        var $b = $(this).find('button').prop('disabled', true);
+        Copeba.enviar(URL_COM + 'comentar', { sol_id: actual, texto: t }, 'No se pudo enviar el comentario.')
+            .done(function () { abrir(actual); }).always(function () { $b.prop('disabled', false); });
+    });
     $('#form_cot').on('submit', function (e) {
         e.preventDefault();
-        Copeba.enviar(URL_COM + 'cotizacion', $(this).serialize() + '&sol_id=' + actual, 'No se pudo agregar la cotización.')
+        var fd = new FormData(this); fd.append('sol_id', actual);
+        if (!fd.get('proveedor') && !fd.get('enlace')) { Copeba.aviso('Escribe el proveedor o pega el enlace.'); return; }
+        Copeba.enviar(URL_COM + 'cotizacion', fd, 'No se pudo agregar la opción.')
             .done(function () { Copeba.dialogo('dlg_cot', false); abrir(actual); });
     });
     $('#form_comprar').on('submit', function (e) {
@@ -247,13 +257,13 @@ function pintarDetalle(r) {
     }
 
     /* Cotizaciones */
-    var editaCot = ['revision', 'por_aprobar', 'gerencia', 'devuelta'].indexOf(s.sol_estado) !== -1 && (s.me_toca || s.mia);
+    var editaCot = ['revision', 'por_aprobar', 'gerencia', 'devuelta', 'aprobada'].indexOf(s.sol_estado) !== -1 && (s.me_toca || s.mia);
     if (r.cotizaciones.length || editaCot) {
-        $d.append($('<h3 class="cp-panel-titulo" style="font-size:14px;margin:18px 0 8px">').text('Cotizaciones'));
+        $d.append($('<h3 class="cp-panel-titulo" style="font-size:14px;margin:18px 0 8px">').text('Opciones de compra y cotizaciones'));
         if (r.cotizaciones.length) {
             var menor = Math.min.apply(null, r.cotizaciones.map(function (c) { return Number(c.cot_monto); }));
-            var $c = $('<table class="cp-tabla cp-cotiz"><thead><tr><th>Proveedor</th><th>Entrega</th><th>Garantía</th><th class="cp-der">Total</th><th></th></tr></thead><tbody></tbody></table>');
-            $.each(r.cotizaciones, function (_, c) {
+            var $c = $('<table class="cp-tabla cp-cotiz"><thead><tr><th>Opción</th><th>Entrega</th><th>Garantía</th><th class="cp-der">Total</th><th></th></tr></thead><tbody></tbody></table>');
+            $.each(r.cotizaciones, function (i, c) {
                 var $acc = $('<td class="cp-der">');
                 if (Number(c.cot_recomendada) === 1) { $acc.append($('<span class="cp-estado abierto">').text('Recomendada')); }
                 if (editaCot) {
@@ -261,15 +271,19 @@ function pintarDetalle(r) {
                     $acc.append(' ', $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico cp-btn-peligro">').attr({ 'data-accion': 'quitar_cot', 'data-cot': c.cot_id, 'aria-label': 'Quitar cotización' }).text('Quitar'));
                 }
                 $c.find('tbody').append($('<tr>').toggleClass('recomendada', Number(c.cot_recomendada) === 1).toggleClass('mejor', Number(c.cot_monto) === menor && r.cotizaciones.length > 1).append(
-                    $('<td>').append($('<span>').text(c.cot_proveedor), c.cot_nota ? $('<small class="cp-suave cp-bloque">').text(c.cot_nota) : null),
+                    $('<td>').append($('<small class="cp-suave">').text((i + 1) + '. '), $('<span>').text(c.cot_proveedor),
+                        c.cot_nota ? $('<small class="cp-suave cp-bloque">').text(c.cot_nota) : null,
+                        (c.cot_enlace || Number(c.arch_id)) ? $('<span class="cp-bloque" style="display:flex;gap:6px;margin-top:4px">').append(
+                            enlaceSeguro(c.cot_enlace) ? $('<a target="_blank" rel="noopener noreferrer" class="cp-btn cp-btn-borde cp-btn-chico">').attr('href', c.cot_enlace).text('Ver en la tienda') : null,
+                            Number(c.arch_id) ? $('<a target="_blank" rel="noopener" class="cp-btn cp-btn-borde cp-btn-chico">').attr('href', URL_COM + 'archivo&id=' + encodeURIComponent(c.arch_id)).text('Cotización') : null) : null),
                     $('<td>').text(c.cot_entrega || '—'), $('<td>').text(c.cot_garantia || '—'),
                     $('<td class="monto cp-der">').text(q(c.cot_monto)), $acc));
             });
             $d.append($('<div class="cp-tabla-caja">').append($c));
         } else {
-            $d.append($('<p class="cp-suave" style="font-size:12.5px">').text('Opcional: agrega cotizaciones para comparar proveedor, entrega, garantía y precio.'));
+            $d.append($('<p class="cp-suave" style="font-size:12.5px">').text('Opcional: agrega enlaces o cotizaciones para comparar proveedor, entrega, garantía y precio.'));
         }
-        if (editaCot) { $d.append($('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico" data-accion="cotizacion">').text('+ Agregar cotización')); }
+        if (editaCot) { $d.append($('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico" data-accion="cotizacion">').text(r.cotizaciones.length ? '+ Agregar otra opción' : '+ Agregar opción o cotización')); }
     }
 
     /* Acciones */
@@ -285,6 +299,19 @@ function pintarDetalle(r) {
     if (s.mia && s.sol_estado === 'devuelta') { $b.append(boton('corregir', 'Corregir y reenviar', 'cp-btn-primario')); }
     if (s.mia && ['revision', 'por_aprobar', 'devuelta'].indexOf(s.sol_estado) !== -1) { $b.append(boton('cancelar', 'Cancelar solicitud', 'cp-btn-borde cp-btn-peligro')); }
     if ($b.children().length) { $d.append($b); }
+
+    /* Comentarios */
+    $d.append($('<h3 class="cp-panel-titulo" style="font-size:14px;margin:18px 0 8px">').text('Comentarios' + (r.comentarios.length ? ' (' + r.comentarios.length + ')' : '')));
+    var $cm = $('<ul class="cp-comentarios">');
+    $.each(r.comentarios, function (_, c) {
+        $cm.append($('<li>').toggleClass('mio', Number(c.usu_id) === Number(cat.yo)).append(
+            $('<strong>').text(c.persona), $('<small class="cp-suave">').text(' · ' + Copeba.fecha(c.fech_crea) + ' ' + Copeba.hora(c.fech_crea)),
+            $('<span class="cp-bloque">').text(c.com_texto)));
+    });
+    if (!r.comentarios.length) { $cm.append($('<li class="cp-suave">').text('Sin comentarios. Úsalos para preguntar o aclarar sin devolver la solicitud.')); }
+    $d.append($cm, $('<form id="form_comentario" class="cp-comentar">').append(
+        $('<textarea class="cp-control" rows="2" maxlength="1000" placeholder="Escribe un comentario…" aria-label="Comentario">'),
+        $('<button type="submit" class="cp-btn cp-btn-primario cp-btn-chico">').text('Comentar')));
 
     /* Historial */
     if (r.pasos.length) {
@@ -455,6 +482,7 @@ function nueva(regularizar, tick) {
     $('#sol_prio').val(cat.prioridades.length > 1 ? cat.prioridades[1].prio_id : '');
     $('#renglones').empty();
     $('#aviso_duplicado').empty().prop('hidden', true);
+    $('#campos_opcion').prop('hidden', !!regularizar).prop('open', false);
     renglon();
     Copeba.dialogo('dlg_sol');
 }
@@ -466,6 +494,7 @@ function corregir() {
     $('#dlg_sol_t').text('Corregir ' + s.folio);
     $('#sol_motivo').val(s.sol_motivo); $('#sol_prio').val(s.prio_id); $('#sol_bod').val(s.bod_id || '');
     $('#campo_comentario').prop('hidden', false);
+    $('#campos_opcion').prop('hidden', true);
     $('#sol_enviar').text('Reenviar');
     $('#renglones').empty();
     $.each(detalle.renglones, function (_, x) { renglon(x); });
@@ -504,3 +533,6 @@ function abrirConfig() {
         Copeba.dialogo('dlg_config');
     });
 }
+
+/* Solo enlaces http(s): nunca javascript: ni otros esquemas */
+function enlaceSeguro(u) { return /^https?:\/\//i.test(String(u || '')); }

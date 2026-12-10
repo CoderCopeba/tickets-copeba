@@ -9,7 +9,7 @@
     if (($_GET["op"] ?? "") === "archivo"){
         requiere_sesion("vista");
         $compra = new Compra();
-        $sol_id = $compra->archivo_de((int)($_GET["id"] ?? 0));
+        $sol_id = $compra->archivo_de((int)($_GET["id"] ?? 0)) ?: $compra->archivo_cotizacion_de((int)($_GET["id"] ?? 0));
         $s = $sol_id ? $compra->solicitud($sol_id) : null;
         if ($s === null || !$compra->puede_ver($s, usuario_actual_id(), es_admin(), $compra->cache_permisos(usuario_actual_id()))){
             auth_denegar(404, "vista", "El archivo no existe.");
@@ -54,6 +54,14 @@
         }
         return $lista;
     }
+    /* Enlace http(s) válido; "" si viene vacío, false si no sirve */
+    function com_enlace($campo){
+        $v = trim(mb_substr((string)($_POST[$campo] ?? ""), 0, 500));
+        if ($v === ""){ return ""; }
+        if (!preg_match('~^https?://~i', $v) || filter_var($v, FILTER_VALIDATE_URL) === false){ return false; }
+        return $v;
+    }
+    function com_dominio($url){ return preg_replace('~^www\.~', '', (string)parse_url((string)$url, PHP_URL_HOST)) ?: "Tienda en línea"; }
     function com_error($m){ echo json_encode(array("status" => "error", "message" => $m)); exit(); }
     function com_texto($c, $max){ return trim(mb_substr((string)($_POST[$c] ?? ""), 0, $max)); }
     function com_dinero($valor){
@@ -138,6 +146,7 @@
                 "prioridades" => (new Prioridad())->listar(),
                 "proveedores" => $compra->proveedores(),
                 "admin"       => es_admin(),
+                "yo"          => $yo,
                 "montos"      => array(
                     "jefe_unidad" => (float)config_valor("compra_jefe_agencia_max_unidad", 500),
                     "jefe_total"  => (float)config_valor("compra_jefe_agencia_max_total", 1500),
@@ -158,7 +167,8 @@
             foreach ($renglones as &$r){ $r["donde_hay"] = $r["art_id"] ? $bodega->donde_hay($r["art_id"]) : array(); }
             unset($r);
             echo json_encode(array("solicitud" => $s, "renglones" => $renglones, "archivos" => $compra->archivos($s["sol_id"]),
-                                   "cotizaciones" => $compra->cotizaciones($s["sol_id"]), "pasos" => $compra->pasos($s["sol_id"])));
+                                   "cotizaciones" => $compra->cotizaciones($s["sol_id"]), "pasos" => $compra->pasos($s["sol_id"]),
+                                   "comentarios" => $compra->comentarios($s["sol_id"])));
             break;
 
         /* Nueva solicitud, o corregida y reenviada si estaba devuelta */
@@ -204,7 +214,17 @@
                     if (($m = Archivo::validar($_FILES["factura_archivo"] ?? null)) !== null){ com_error("Factura o comprobante: ".$m); }
                 }
             }
+            /* Opción sugerida al pedir: enlace de la tienda, proveedor y precio (opcional) */
+            $op_enlace = com_enlace("op_enlace");
+            if ($op_enlace === false){ com_error("El enlace de la opción sugerida no es válido (debe empezar con http:// o https://)."); }
+            $op_prov = com_texto("op_proveedor", 150);
             $id = $compra->guardar($d, $renglones, $sol_id);
+            if ($sol_id === 0 && ($op_enlace || $op_prov !== "")){
+                $op_monto = com_dinero($_POST["op_monto"] ?? "");
+                $compra->agregar_cotizacion($id, array("proveedor" => $op_prov !== "" ? $op_prov : com_dominio($op_enlace), "entrega" => null, "garantia" => null,
+                    "monto" => $op_monto !== null ? $op_monto : array_sum(array_map(function ($r){ return $r["cantidad"] * $r["precio"]; }, $renglones)),
+                    "nota" => "Opción sugerida por quien pide", "enlace" => $op_enlace ?: null));
+            }
             if ($regularizar){ $compra->adjuntar($id, (new Archivo())->guardar($_FILES["factura_archivo"], $yo), "factura"); }
             bitacora($regularizar ? "compra_regularizada" : ($sol_id ? "compra_reenviada" : "compra_solicitada"), "compra", $id, com_folio($id));
             if ($d["tick_id"]){
@@ -252,15 +272,36 @@
         /* Cotizaciones: las agrega quien participa mientras no esté aprobada */
         case "cotizacion":
             $s = com_solicitud($compra, (int)($_POST["sol_id"] ?? 0));
-            if (!in_array($s["sol_estado"], array("revision", "por_aprobar", "gerencia", "devuelta"), true)){ com_error("Ya no se pueden agregar cotizaciones."); }
+            if (!in_array($s["sol_estado"], array("revision", "por_aprobar", "gerencia", "devuelta", "aprobada"), true)){ com_error("Ya no se pueden agregar opciones."); }
             if (!$compra->le_toca($s, $yo, es_admin()) && (int)$s["usu_id"] !== $yo){ auth_denegar(403, "ajax"); }
+            $enlace = com_enlace("enlace");
+            if ($enlace === false){ com_error("El enlace no es válido (debe empezar con http:// o https://)."); }
             $d = array("proveedor" => com_texto("proveedor", 150), "entrega" => com_texto("entrega", 60) ?: null,
                        "garantia" => com_texto("garantia", 60) ?: null, "monto" => com_dinero($_POST["monto"] ?? ""),
-                       "nota" => com_texto("nota", 300) ?: null);
-            if ($d["proveedor"] === ""){ com_error("Escribe el proveedor."); }
-            if ($d["monto"] === null){ com_error("Escribe el monto total de la cotización."); }
+                       "nota" => com_texto("nota", 300) ?: null, "enlace" => $enlace ?: null);
+            if ($d["proveedor"] === "" && $enlace){ $d["proveedor"] = com_dominio($enlace); }
+            if ($d["proveedor"] === ""){ com_error("Escribe el proveedor o pega el enlace."); }
+            if ($d["monto"] === null){ com_error("Escribe el precio total de esta opción."); }
+            $hay = isset($_FILES["archivo"]) && $_FILES["archivo"]["error"] !== UPLOAD_ERR_NO_FILE;
+            if ($hay && ($m = Archivo::validar($_FILES["archivo"])) !== null){ com_error("Cotización: ".$m); }
+            if ($hay){ $d["arch_id"] = (new Archivo())->guardar($_FILES["archivo"], $yo); }
             $compra->agregar_cotizacion($s["sol_id"], $d);
-            com_ok();
+            com_responder();
+            bitacora("compra_opcion", "compra", $s["sol_id"], com_folio($s["sol_id"])." · ".$d["proveedor"]." · Q".number_format($d["monto"], 2));
+            exit();
+
+        /* Comentarios: cualquiera que pueda ver la solicitud */
+        case "comentar":
+            $s = com_solicitud($compra, (int)($_POST["sol_id"] ?? 0));
+            $texto = com_texto("texto", 1000);
+            if ($texto === ""){ com_error("Escribe el comentario."); }
+            if (viendo_como()){ com_error("No se comenta mientras usas \"Ver como\"."); }
+            $compra->comentar($s["sol_id"], $yo, $texto);
+            com_responder();
+            bitacora("compra_comentario", "compra", $s["sol_id"], com_folio($s["sol_id"])." · ".mb_substr($texto, 0, 120));
+            $para = array_values(array_diff($compra->participantes($s["sol_id"]), array($yo)));
+            if ($para){ notificar($para, "compra_comentario", "Comentario en ".com_folio($s["sol_id"]), mb_substr($texto, 0, 250), com_url($s["sol_id"]), $s["sol_id"]); }
+            exit();
             break;
 
         case "recomendar":
@@ -269,7 +310,7 @@
             if ($cot === null){ com_error("La cotización no existe."); }
             $s = com_solicitud($compra, $cot["sol_id"]);
             if (!$compra->le_toca($s, $yo, es_admin()) && (int)$s["usu_id"] !== $yo){ auth_denegar(403, "ajax"); }
-            if (!in_array($s["sol_estado"], array("revision", "por_aprobar", "gerencia", "devuelta"), true)){ com_error("Ya no se pueden cambiar las cotizaciones."); }
+            if (!in_array($s["sol_estado"], array("revision", "por_aprobar", "gerencia", "devuelta", "aprobada"), true)){ com_error("Ya no se pueden cambiar las opciones."); }
             if ($_GET["op"] === "recomendar"){ $compra->recomendar($cot); } else { $compra->quitar_cotizacion($cot["cot_id"]); }
             com_ok();
             break;

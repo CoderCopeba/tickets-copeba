@@ -14,6 +14,16 @@ $(function () {
     $('#btn_subir').on('click', function () { abrirSubir(null); });
     $('#documentos').on('click', '[data-accion]', accion);
     $('#form_subir').on('submit', subir);
+    $('#btn_compartir').on('click', abrirCompartir);
+    $('#form_compartir').on('submit', function (e) {
+        e.preventDefault();
+        if (!$('#comp_usu').val()) { Copeba.aviso('Elige a la persona.'); return; }
+        Copeba.enviar(URL_DOC + 'compartir', $(this).serialize() + '&area_id=' + actual.area_id + '&sede_id=' + (actual.sede_id || ''), 'No se pudo compartir.')
+            .done(function () { Copeba.toast('Ya puede ver los documentos de ' + nombreEsp(actual) + '.', { tipo: 'exito', titulo: 'Compartido' }); abrirCompartir(); });
+    });
+    $('#accesos').on('click', '[data-quitar-acc]', function () {
+        Copeba.enviar(URL_DOC + 'dejar_de_compartir', { acc_id: $(this).attr('data-quitar-acc') }, 'No se pudo quitar.').done(abrirCompartir);
+    });
     $('dialog').on('click', '[data-cerrar]', function () { this.closest('dialog').close(); });
 
     $.post(URL_DOC + 'inicio').done(function (r) {
@@ -26,10 +36,10 @@ $(function () {
         $.each(r.espacios, function (_, e) {
             $l.append($('<li>').append($('<button type="button" class="cp-sol-item">').attr('data-esp', claveEsp(e)).append(
                 $('<div class="cp-fila-sb">').append($('<strong>').text(nombreEsp(e)), $('<span class="cp-mono">').text(e.documentos)),
-                $('<small>').text(e.fun_id ? (e.fun_id <= 2 ? 'Responsable / Suplente' : (e.fun_id === 4 ? 'Pasante: solo lectura' : 'Integrante')) : 'Solo lectura'))));
+                $('<small>').text((e.compartido ? 'Compartida contigo · ' : '') + ({ jefe: 'Responsable: sube, quita y comparte', editar: 'Puedes subir', ver: 'Solo lectura' }[e.nivel] || '')))));
         });
         Copeba.paginar($l, 10);
-        elegir(claveEsp(r.espacios.filter(function (e) { return e.fun_id; })[0] || r.espacios[0]));
+        elegir(claveEsp(r.espacios.filter(function (e) { return !e.compartido; })[0] || r.espacios[0]));
     });
 });
 
@@ -49,6 +59,7 @@ function cargar() {
         docs = r.documentos;
         permisos = r;
         $('#btn_subir').prop('disabled', !r.puede_editar);
+        $('#btn_compartir').prop('hidden', !r.puede_quitar);
         var $c = $('#carpetas').empty(), vistas = {};
         $.each(docs, function (_, d) { if (d.doca_carpeta && !vistas[d.doca_carpeta]) { vistas[d.doca_carpeta] = 1; $c.append($('<option>').val(d.doca_carpeta)); } });
         pintarDocs();
@@ -145,5 +156,25 @@ function verVersiones(d) {
                 $('<a class="cp-btn cp-btn-borde cp-btn-chico">').attr('href', urlVer(x.ver_id, true)).text('Descargar')));
         });
         $v.append($l);
+    });
+}
+
+/* ===== Compartir el área ===== */
+function abrirCompartir() {
+    $.post(URL_DOC + 'accesos', { area_id: actual.area_id, sede_id: actual.sede_id || '' }).done(function (r) {
+        r = Copeba.leer(r);
+        if (!r || !r.accesos) { Copeba.error('No se pudo cargar con quién se comparte.'); return; }
+        $('#dlg_comp_t').text('Compartir documentos de ' + nombreEsp(actual));
+        var $l = $('#accesos').empty();
+        if (!r.accesos.length) { $l.append($('<li class="cp-suave">').text('Solo la ve tu área (quienes tienen el permiso "Usar Documentos").')); }
+        $.each(r.accesos, function (_, a) {
+            $l.append($('<li style="display:flex;justify-content:space-between;gap:8px;align-items:center">').append(
+                $('<span>').append($('<strong>').text(a.nombre), $('<small class="cp-suave cp-bloque">').text((Number(a.acc_editar) ? 'Puede subir' : 'Solo ver') + ' · compartió ' + a.compartio)),
+                $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico cp-btn-peligro">').attr('data-quitar-acc', a.acc_id).text('Quitar')));
+        });
+        var $s = $('#comp_usu').empty().append($('<option value="">').text('Elegir…'));
+        $.each(r.personas, function (_, p) { $s.append($('<option>').val(p.usu_id).text(p.usu_nom + ' ' + p.usu_ape + ' (' + p.usu_usuario + ')')); });
+        $('#form_compartir [name=editar]').prop('checked', false);
+        if (!document.getElementById('dlg_compartir').open) { Copeba.dialogo('dlg_compartir'); }
     });
 }

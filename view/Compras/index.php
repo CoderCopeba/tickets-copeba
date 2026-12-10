@@ -73,6 +73,15 @@
                     <div class="cp-campo"><label for="sol_prio">Urgencia</label><select class="cp-control" id="sol_prio" name="prio_id"></select></div>
                     <div class="cp-campo"><label for="sol_bod">Entra a la bodega (opcional)</label><select class="cp-control" id="sol_bod" name="bod_id"></select></div>
                 </div>
+                <details class="cp-sol-opcion" id="campos_opcion">
+                    <summary>¿Ya viste dónde comprarlo? Agrega el enlace (opcional)</summary>
+                    <div class="cp-campo"><label for="op_enlace">Enlace de la tienda o del producto</label><input type="url" class="cp-control" id="op_enlace" name="op_enlace" maxlength="500" placeholder="https://…"></div>
+                    <div class="cp-campos-2">
+                        <div class="cp-campo"><label for="op_prov">Proveedor (opcional)</label><input type="text" class="cp-control" id="op_prov" name="op_proveedor" maxlength="150" list="lista_proveedores"></div>
+                        <div class="cp-campo"><label for="op_monto">Precio total ahí (Q, opcional)</label><input type="text" class="cp-control" id="op_monto" name="op_monto" inputmode="decimal"></div>
+                    </div>
+                    <p class="cp-suave" style="font-size:12.5px;margin:0">Quien revisa puede agregar otras opciones si esta no conviene.</p>
+                </details>
                 <div id="campos_regularizar" hidden>
                     <div class="cp-campos-2">
                         <div class="cp-campo"><label for="reg_prov">Proveedor</label><input type="text" class="cp-control" id="reg_prov" name="proveedor" maxlength="150" list="lista_proveedores"></div>
@@ -95,9 +104,10 @@
     <!-- Cotización -->
     <dialog class="cp-dialogo" id="dlg_cot" aria-labelledby="dlg_cot_t">
         <form id="form_cot" method="dialog" novalidate>
-            <header><h2 id="dlg_cot_t">Agregar cotización</h2><p>Para comparar opciones antes de aprobar.</p></header>
+            <header><h2 id="dlg_cot_t">Agregar opción o cotización</h2><p>Varias opciones permiten elegir otra si la primera no conviene.</p></header>
             <div class="cp-dialogo-cuerpo">
-                <div class="cp-campo"><label for="cot_prov">Proveedor</label><input type="text" class="cp-control" id="cot_prov" name="proveedor" maxlength="150" list="lista_proveedores" required></div>
+                <div class="cp-campo"><label for="cot_enlace">Enlace de la tienda o producto (opcional)</label><input type="url" class="cp-control" id="cot_enlace" name="enlace" maxlength="500" placeholder="https://…"></div>
+                <div class="cp-campo"><label for="cot_prov">Proveedor</label><input type="text" class="cp-control" id="cot_prov" name="proveedor" maxlength="150" list="lista_proveedores" placeholder="Si pegas el enlace, puede quedar vacío"></div>
                 <div class="cp-campos-2">
                     <div class="cp-campo"><label for="cot_monto">Total con IVA (Q)</label><input type="text" class="cp-control" id="cot_monto" name="monto" inputmode="decimal" required></div>
                     <div class="cp-campo"><label for="cot_entrega">Entrega</label><input type="text" class="cp-control" id="cot_entrega" name="entrega" maxlength="60" placeholder="Ej. 2 días hábiles"></div>
@@ -106,6 +116,7 @@
                     <div class="cp-campo"><label for="cot_garantia">Garantía</label><input type="text" class="cp-control" id="cot_garantia" name="garantia" maxlength="60" placeholder="Ej. 12 meses"></div>
                     <div class="cp-campo"><label for="cot_nota">Nota</label><input type="text" class="cp-control" id="cot_nota" name="nota" maxlength="300"></div>
                 </div>
+                <div class="cp-campo"><label for="cot_archivo">Cotización en PDF o foto (opcional, máx. 5 MB)</label><input type="file" class="cp-control" id="cot_archivo" name="archivo" accept="application/pdf,image/jpeg,image/png,image/webp"></div>
             </div>
             <footer>
                 <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>

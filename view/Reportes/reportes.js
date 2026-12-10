@@ -1,7 +1,7 @@
 /* Reportes de actividad: un período, una petición, gráficas en HTML/CSS.
    Colores: magnitud = un solo tono; tendencia = azul (Recibidos) + verde (Resueltos),
    validados para daltonismo. Todo texto se inserta con .text(). */
-var datos = null;
+var datos = null, inventario = null;
 var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -61,6 +61,13 @@ function cargar() {
             pintarTecnicos(r.tecnicos);
         })
         .always(function () { $('body').removeClass('cp-cargando-reporte'); });
+    /* Compras y bodega en una segunda petición (en paralelo) */
+    $.post('../../controller/reporte.php?op=inventario', { desde: desde, hasta: hasta }).done(function (r) {
+        r = Copeba.leer(r);
+        if (!r || r.status !== 'ok') { return; }
+        inventario = r;
+        pintarInventario(r);
+    });
 }
 
 /* ---------- Indicadores ---------- */
@@ -178,9 +185,93 @@ function exportar() {
     fila(['Urgencia', 'Recibidos']); $.each(datos.urgencias, function (_, f) { fila([f.nombre, f.recibidos]); }); fila([]);
     fila(['Técnico', 'Asignados', 'Resueltos', 'Pendientes hoy', 'Horas promedio']);
     $.each(datos.tecnicos, function (_, f) { fila([f.nombre, f.asignados, f.resueltos, f.pendientes, f.horas_promedio]); });
+    if (inventario) {
+        var c = inventario.compras, b = inventario.bodega;
+        fila([]); fila(['COMPRAS']);
+        $.each(c.indicadores, function (k, v) { fila([k, v]); }); fila([]);
+        $.each([['Área', c.areas], ['Categoría', c.categorias], ['Proveedor', c.proveedores]], function (_, g) {
+            fila([g[0], 'Cantidad', 'Monto Q']); $.each(g[1], function (_, f) { fila([f.nombre, f.cantidad, f.valor]); }); fila([]);
+        });
+        fila(['Estado', 'Solicitudes', 'Monto Q']); $.each(c.estados, function (_, f) { fila([ESTADO_COMPRA[f.nombre] || f.nombre, f.valor, f.monto]); }); fila([]);
+        fila(['BODEGA']); $.each(b.indicadores, function (k, v) { fila([k, v]); }); fila([]);
+        fila(['Área', 'Unidades entregadas']); $.each(b.areas, function (_, f) { fila([f.nombre, f.valor]); }); fila([]);
+        fila(['Artículo', 'Unidades entregadas']); $.each(b.articulos, function (_, f) { fila([f.nombre, f.valor]); }); fila([]);
+        fila(['Bodega', 'Entradas', 'Salidas', 'Movimientos']); $.each(b.bodegas, function (_, f) { fila([f.nombre, f.entradas, f.salidas, f.valor]); }); fila([]);
+        fila(['Debajo del mínimo: artículo', 'Bodega', 'Hay', 'Mínimo']); $.each(b.bajo_minimo, function (_, f) { fila([f.art_nom, f.bod_nom, f.exi_cantidad, f.exi_minimo]); });
+    }
     var blob = new Blob(['﻿' + l.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'reporte_' + $('#desde').val() + '_a_' + $('#hasta').val() + '.csv';
     document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ===================== Compras y bodega ===================== */
+var ESTADO_COMPRA = { borrador: 'Borrador', revision: 'Revisión técnica', por_aprobar: 'Por aprobar', gerencia: 'Gerencia', aprobada: 'Aprobada',
+    comprada: 'Comprada', recibida: 'Recibida', liquidada: 'Liquidada', rechazada: 'Rechazada', devuelta: 'Devuelta', cancelada: 'Cancelada' };
+function quetzales(n) { return 'Q' + Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+function pintarKpis(sel, tiles) {
+    var $k = $(sel).empty();
+    $.each(tiles, function (_, t) {
+        $k.append($('<article class="cp-tarjeta cp-kpi">').append(
+            $('<div class="cp-kpi-cab">').append($('<span>').text(t[0])),
+            $('<div class="cp-kpi-num cp-kpi-grande">').text(t[1]),
+            $('<div class="cp-kpi-nota">').text(t[2])));
+    });
+}
+
+/* Barras con valor libre (monto o unidades) */
+function pintarValores(sel, filas, formato, detalle, vacio) {
+    var $c = $(sel).empty();
+    filas = (filas || []).filter(function (f) { return Number(f.valor) > 0; });
+    if (!filas.length) { $c.append($('<p class="cp-vacio">').text(vacio || 'Sin datos en el período.')); return; }
+    if (filas.length > 8) {
+        var resto = filas.slice(7).reduce(function (s, f) { return s + Number(f.valor); }, 0);
+        filas = filas.slice(0, 7).concat([{ nombre: 'Otros', valor: resto }]);
+    }
+    var max = Math.max.apply(null, filas.map(function (f) { return Number(f.valor); }));
+    $.each(filas, function (_, f) {
+        var extra = detalle && f.cantidad !== undefined ? detalle(f) : '';
+        var tip = f.nombre + ': ' + formato(f.valor) + (extra ? ' (' + extra + ')' : '');
+        $c.append($('<div class="cp-barra-h" tabindex="0">').attr({ 'aria-label': tip, 'data-tip': tip }).append(
+            $('<span class="cp-barra-h-nombre">').text(f.nombre),
+            $('<span class="cp-barra-h-pista">').append($('<span>').css('width', Math.max(2, Number(f.valor) * 100 / max) + '%')),
+            $('<span class="cp-barra-h-valor cp-mono">').text(formato(f.valor))));
+    });
+}
+
+function pintarInventario(r) {
+    var c = r.compras, k = c.indicadores, b = r.bodega, kb = b.indicadores;
+    var decididas = Number(k.aprobadas) + Number(k.rechazadas);
+    pintarKpis('#com_indicadores', [
+        ['Solicitudes', numero(k.solicitudes), numero(k.regularizadas) + ' regularizadas (compradas sin aprobación previa)'],
+        ['Aprobadas', numero(k.aprobadas), decididas ? Math.round(Number(k.aprobadas) * 100 / decididas) + ' % de las decididas' : 'Sin decisiones aún'],
+        ['Monto comprado', quetzales(k.monto_comprado), 'de ' + quetzales(k.monto_pedido) + ' pedido'],
+        ['Tiempo hasta la compra', duracion(k.horas_a_compra), 'Desde que se pide hasta que se compra'],
+        ['Pendientes hoy', numero(k.por_aprobar), numero(k.por_comprar_recibir) + ' por comprar o recibir']
+    ]);
+    pintarValores('#com_areas', c.areas, quetzales, function (f) { return numero(f.cantidad) + ' solicitudes'; });
+    pintarValores('#com_categorias', c.categorias, quetzales, function (f) { return numero(f.cantidad) + ' unidades'; });
+    pintarValores('#com_proveedores', c.proveedores, quetzales, function (f) { return numero(f.cantidad) + ' compras'; }, 'Sin compras registradas en el período.');
+    pintarValores('#com_estados', c.estados.map(function (f) { return { nombre: ESTADO_COMPRA[f.nombre] || f.nombre, valor: f.valor, cantidad: f.monto }; }),
+        numero, function (f) { return quetzales(f.cantidad); }, 'Sin solicitudes en el período.');
+
+    pintarKpis('#bod_indicadores', [
+        ['Entradas', numero(kb.entradas), 'Unidades ingresadas'],
+        ['Entregas', numero(kb.salidas), numero(kb.traslados) + ' traslados entre bodegas'],
+        ['Préstamos', numero(kb.prestamos), numero(kb.prestamos_vencidos) + ' sin devolver a tiempo hoy'],
+        ['Debajo del mínimo', numero(kb.bajo_minimo), 'Artículos por pedir hoy'],
+        ['Activos vigentes', numero(kb.activos), quetzales(kb.valor_activos) + ' · ' + numero(kb.bajas) + ' bajas en el período']
+    ]);
+    pintarValores('#bod_areas', b.areas, numero, null, 'Sin entregas en el período.');
+    pintarValores('#bod_articulos', b.articulos, numero, null, 'Sin entregas en el período.');
+    pintarValores('#bod_bodegas', b.bodegas.map(function (f) { return { nombre: f.nombre, valor: f.valor, cantidad: 1, e: f.entradas, s: f.salidas }; }),
+        numero, function (f) { return numero(f.e) + ' entran · ' + numero(f.s) + ' salen'; }, 'Sin movimientos en el período.');
+    var $t = $('#bod_minimo').empty();
+    if (!b.bajo_minimo.length) { $t.append($('<tr>').append($('<td colspan="4" class="cp-vacio">').text('Todo está sobre el mínimo.'))); }
+    $.each(b.bajo_minimo, function (_, f) {
+        $t.append($('<tr>').append($('<td>').text(f.art_nom), $('<td>').text(f.bod_nom),
+            $('<td class="cp-der cp-mono">').text(numero(f.exi_cantidad) + ' ' + f.art_unidad), $('<td class="cp-der cp-mono">').text(numero(f.exi_minimo))));
+    });
 }

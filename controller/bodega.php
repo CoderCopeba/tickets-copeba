@@ -3,6 +3,16 @@
        (área + sede, persona designada o Administrador del sistema). */
     require_once("../config/conexion.php");
     require_once("../models/Bodega.php");
+    /* Ver el acta firmada de una baja (se abre en otra pestaña) */
+    if (($_GET["op"] ?? "") === "acta"){
+        requiere_sesion("vista");
+        require_once("../models/Archivo.php");
+        $act = (new Bodega())->activo_por_acta((int)($_GET["id"] ?? 0));
+        if ($act === null || (!es_admin() && !es_soporte() && !(new Bodega())->mis_bodegas(usuario_actual_id(), false))){ auth_denegar(404, "vista", "El acta no existe."); }
+        $a = (new Archivo())->info((int)$act["arch_acta"]);
+        if ($a === null){ auth_denegar(404, "vista", "El acta no existe."); }
+        (new Archivo())->enviar($a);
+    }
     requiere_sesion("ajax");
     header("Content-Type: application/json; charset=utf-8");
     $bodega = new Bodega();
@@ -245,7 +255,11 @@
             if ($tipo === "donado" && $destino === ""){ bod_error("Escribe la institución o escuela que lo recibe."); }
             if ($motivo === ""){ bod_error("Escribe el motivo."); }
             if ($acta === ""){ bod_error("Escribe el número de acta."); }
-            if (!$bodega->dar_baja($act["act_id"], $tipo, $destino ?: null, $motivo, $acta)){ bod_error("Este activo ya estaba dado de baja."); }
+            require_once("../models/Archivo.php");
+            $hay = isset($_FILES["acta_archivo"]) && $_FILES["acta_archivo"]["error"] !== UPLOAD_ERR_NO_FILE;
+            if ($hay && ($m = Archivo::validar($_FILES["acta_archivo"])) !== null){ bod_error("Acta: ".$m); }
+            $arch = $hay ? (new Archivo())->guardar($_FILES["acta_archivo"], $yo) : null;
+            if (!$bodega->dar_baja($act["act_id"], $tipo, $destino ?: null, $motivo, $acta, $arch)){ bod_error("Este activo ya estaba dado de baja."); }
             bitacora($tipo === "donado" ? "activo_donado" : "activo_baja", "activo", $act["act_id"], $act["act_codigo"]." · acta ".$acta);
             bod_ok();
             break;

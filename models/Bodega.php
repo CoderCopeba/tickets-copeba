@@ -288,7 +288,7 @@ class Bodega extends Conectar {
     /* Activos de las sedes de las bodegas que maneja (todos si es administrador o Informática) */
     public function activos($usu_id, $ver_todos){
         $sql = "SELECT t.act_id, t.act_codigo, t.act_descrip, t.act_serie, t.act_valor, t.act_estado, t.act_equipo, t.act_rustdesk_id,
-                       t.usu_resp, t.area_id, t.sede_id, t.fech_compra, t.act_baja_destino, t.act_baja_motivo, t.act_baja_acta, t.fech_baja,
+                       t.usu_resp, t.area_id, t.sede_id, t.fech_compra, t.act_baja_destino, t.act_baja_motivo, t.act_baja_acta, t.arch_acta, t.fech_baja,
                        TRIM(CONCAT(COALESCE(u.usu_nom, ''), ' ', COALESCE(u.usu_ape, ''))) AS responsable,
                        a.area_nom, s.sede_nom
                 FROM tm_activo t
@@ -302,6 +302,10 @@ class Bodega extends Conectar {
             $p = array((int)$usu_id, (int)$usu_id);
         }
         return $this->todos($sql." ORDER BY t.act_id DESC LIMIT 3000", $p);
+    }
+
+    public function activo_por_acta($arch_id){
+        return $arch_id > 0 ? $this->fila("SELECT act_id, arch_acta FROM tm_activo WHERE arch_acta = ? AND est = 1 LIMIT 1", array((int)$arch_id)) : null;
     }
 
     public function activo($act_id){
@@ -342,11 +346,11 @@ class Bodega extends Conectar {
     }
 
     /* Baja o donación con acta: el activo sale del inventario (se conserva el registro) */
-    public function dar_baja($act_id, $tipo, $destino, $motivo, $acta){
-        return $this->ejecutar("UPDATE tm_activo SET act_estado = ?, act_baja_destino = ?, act_baja_motivo = ?, act_baja_acta = ?,
+    public function dar_baja($act_id, $tipo, $destino, $motivo, $acta, $arch_acta = null){
+        return $this->ejecutar("UPDATE tm_activo SET act_estado = ?, act_baja_destino = ?, act_baja_motivo = ?, act_baja_acta = ?, arch_acta = ?,
                                        usu_baja = ?, fech_baja = NOW(), usu_resp = NULL
                                 WHERE act_id = ? AND est = 1 AND act_estado NOT IN ('baja', 'donado')",
-            array($tipo === "donado" ? "donado" : "baja", $destino, $motivo, $acta, usuario_actual_id(), (int)$act_id)) > 0;
+            array($tipo === "donado" ? "donado" : "baja", $destino, $motivo, $acta, $arch_acta, usuario_actual_id(), (int)$act_id)) > 0;
     }
 }
 

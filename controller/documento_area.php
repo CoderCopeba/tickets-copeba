@@ -58,40 +58,37 @@
     /* ===== Pantalla Documentos (con sesión) ===== */
     if ($op === "ver"){ requiere_sesion("vista"); } else { requiere_sesion("ajax"); header("Content-Type: application/json; charset=utf-8"); }
     $yo = usuario_actual_id();
-    $ve_todo = es_admin() || tiene_permiso("reportes_ver");
 
     function doc_error($m){ echo json_encode(array("status" => "error", "message" => $m)); exit(); }
     function doc_sede($v){ return ($v === null || $v === "" || (int)$v === 0) ? null : (int)$v; }
-    /* Permisos en un espacio: "ver", "editar" (no pasantes) o "quitar" (Responsable/Suplente) */
-    function doc_puede(DocumentoArea $docs, $accion, $area_id, $sede_id){
-        if (es_admin()){ return true; }
-        $fun = $docs->funcion(usuario_actual_id(), $area_id, $sede_id);
-        if ($accion === "ver"){ return $fun !== null || tiene_permiso("reportes_ver"); }
-        if ($accion === "editar"){ return $fun !== null && $fun <= 3; }
-        return $fun !== null && $fun <= 2;
+    /* Nivel de la persona en un espacio: "jefe", "editar", "ver" o null (ver models/DocumentoArea.php) */
+    function doc_nivel(DocumentoArea $docs, $area_id, $sede_id){
+        return $docs->nivel(usuario_actual_id(), $area_id, $sede_id, es_admin(), tiene_permiso("documentos_usar"));
     }
-    function doc_requiere(DocumentoArea $docs, $accion, $area_id, $sede_id, $modo = "ajax"){
-        if (!doc_puede($docs, $accion, $area_id, $sede_id)){ auth_denegar(403, $modo, "No tienes permiso en los documentos de esta área."); }
+    function doc_requiere(DocumentoArea $docs, $requerido, $area_id, $sede_id, $modo = "ajax"){
+        $n = doc_nivel($docs, $area_id, $sede_id);
+        if (!DocumentoArea::alcanza($n, $requerido)){ auth_denegar(403, $modo, "No tienes permiso en los documentos de esta área."); }
+        return $n;
     }
-    function doc_documento(DocumentoArea $docs, $doca_id, $accion, $modo = "ajax"){
+    function doc_documento(DocumentoArea $docs, $doca_id, $requerido, $modo = "ajax"){
         $d = $docs->documento($doca_id);
         if ($d === null){ auth_denegar(404, $modo, "El documento no existe."); }
-        doc_requiere($docs, $accion, $d["area_id"], $d["sede_id"], $modo);
+        doc_requiere($docs, $requerido, $d["area_id"], $d["sede_id"], $modo);
         return $d;
     }
 
     switch ($op) {
         case "inicio":
-            echo json_encode(array("espacios" => $docs->espacios($yo, $ve_todo), "editor" => oo_activo(),
+            echo json_encode(array("espacios" => $docs->espacios($yo, es_admin(), tiene_permiso("documentos_usar")), "editor" => oo_activo(),
                                    "editables" => OO_EDITABLES, "abre" => array_keys(OO_TIPOS)));
             break;
 
         case "lista":
             $area = (int)($_POST["area_id"] ?? 0);
             $sede = doc_sede($_POST["sede_id"] ?? null);
-            doc_requiere($docs, "ver", $area, $sede);
-            echo json_encode(array("documentos" => $docs->lista($area, $sede),
-                                   "puede_editar" => doc_puede($docs, "editar", $area, $sede), "puede_quitar" => doc_puede($docs, "quitar", $area, $sede)));
+            $n = doc_requiere($docs, "ver", $area, $sede);
+            echo json_encode(array("documentos" => $docs->lista($area, $sede), "nivel" => $n,
+                                   "puede_editar" => DocumentoArea::alcanza($n, "editar"), "puede_quitar" => $n === "jefe"));
             break;
 
         case "versiones":
@@ -126,7 +123,7 @@
             break;
 
         case "quitar":
-            $d = doc_documento($docs, (int)($_POST["doca_id"] ?? 0), "quitar");
+            $d = doc_documento($docs, (int)($_POST["doca_id"] ?? 0), "jefe");
             $docs->quitar($d["doca_id"]);
             bitacora("documento_quitado", "documento", $d["doca_id"], $d["doca_titulo"]);
             echo json_encode(array("status" => "ok"));
@@ -140,6 +137,37 @@
             $a = (new Archivo())->info($v["arch_id"]);
             if ($a === null){ auth_denegar(404, "vista", "El archivo no existe."); }
             (new Archivo())->enviar($a, !empty($_GET["descargar"]));
+            break;
+
+        /* ===== Compartir el espacio (Responsable/Suplente del área o admin) ===== */
+        case "accesos":
+            $area = (int)($_POST["area_id"] ?? 0);
+            $sede = doc_sede($_POST["sede_id"] ?? null);
+            doc_requiere($docs, "jefe", $area, $sede);
+            require_once("../models/Usuario.php");
+            echo json_encode(array("accesos" => $docs->accesos($area, $sede), "personas" => (new Usuario())->directorio()));
+            break;
+
+        case "compartir":
+            $area = (int)($_POST["area_id"] ?? 0);
+            $sede = doc_sede($_POST["sede_id"] ?? null);
+            doc_requiere($docs, "jefe", $area, $sede);
+            require_once("../models/Usuario.php");
+            $usu = (int)($_POST["usu_id"] ?? 0);
+            if (!(new Usuario())->activo($usu)){ doc_error("Elige una persona activa."); }
+            $editar = !empty($_POST["editar"]);
+            $docs->dar_acceso($area, $sede, $usu, $editar, $yo);
+            bitacora("documento_compartido", "documento", null, "Área ".$area.($sede ? " · sede ".$sede : "")." → usuario ".$usu.($editar ? " (puede subir)" : " (solo ver)"));
+            echo json_encode(array("status" => "ok"));
+            break;
+
+        case "dejar_de_compartir":
+            $a = $docs->acceso((int)($_POST["acc_id"] ?? 0));
+            if ($a === null){ doc_error("Ese acceso ya no existe."); }
+            doc_requiere($docs, "jefe", $a["area_id"], $a["sede_id"]);
+            $docs->quitar_acceso($a["acc_id"]);
+            bitacora("documento_compartido", "documento", null, "Se quitó el acceso del usuario ".$a["usu_id"]." al área ".$a["area_id"]);
+            echo json_encode(array("status" => "ok"));
             break;
 
         default:

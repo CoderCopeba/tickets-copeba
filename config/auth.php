@@ -204,20 +204,20 @@ function operacion_de_lectura(){
     $permitidas = array(
         "ticket.php"  => array("lista", "detalle"),
         "inicio.php"  => array("resumen"),
-        "reporte.php" => array("resumen"),
+        "reporte.php" => array("resumen", "inventario"),
         "usuario.php" => array("listar", "mostrar", "combo", "control_listar", "historial"),
         "area.php"    => array("mis_areas", "catalogos", "miembros", "membresias"),
         "cuenta.php"  => array("volver"),
         "tarea.php"   => array("lista", "personas", "detalle"),
         "plan.php"    => array("rango", "equipo_rango", "ver_plan", "tickets", "notas"),
         "perfil.php"  => array("ver", "foto"),
-        "bodega.php"  => array("inicio", "bodega", "movimientos", "prestamos", "activos", "donde_hay", "ticket_panel"),
+        "bodega.php"  => array("inicio", "bodega", "movimientos", "prestamos", "activos", "donde_hay", "ticket_panel", "acta"),
         "compra.php"  => array("inicio", "lista", "detalle", "config", "archivo"),
         "notificacion.php" => array("resumen"),
         "bitacora.php" => array("lista"),
         "permiso.php" => array("lista"),
         "remota.php" => array("estado"),
-        "documento_area.php" => array("inicio", "lista", "versiones", "ver"),
+        "documento_area.php" => array("inicio", "lista", "versiones", "ver", "accesos"),
     );
     $archivo = basename($_SERVER["SCRIPT_NAME"] ?? "");
     $op = (string)($_GET["op"] ?? "");

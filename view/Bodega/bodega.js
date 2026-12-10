@@ -187,7 +187,11 @@ $(function () {
         columnas: [
             columnasActivo[0], columnasActivo[1],
             { titulo: 'Destino', render: function (a) { return $('<div>').append($('<span>').text(a.act_baja_destino || '—'), $('<small class="cp-suave cp-bloque">').text(a.act_baja_motivo || '')); } },
-            { titulo: 'Acta', clase: 'cp-mono', render: function (a) { return a.act_baja_acta; } },
+            { titulo: 'Acta', clase: 'cp-mono', render: function (a) {
+                var $a = $('<span>').text(a.act_baja_acta || '—');
+                if (Number(a.arch_acta)) { $a = $('<span>').append($a, ' ', $('<a target="_blank" rel="noopener" class="cp-btn cp-btn-borde cp-btn-chico">').attr('href', URL_BOD + 'acta&id=' + a.arch_acta).text('Ver')); }
+                return $a;
+            } },
             { titulo: 'Fecha', clase: 'cp-mono', orden: function (a) { return a.fech_baja; }, render: function (a) { return Copeba.fecha(a.fech_baja); } },
             columnasActivo[3]
         ],
@@ -254,7 +258,7 @@ $(function () {
     $('#form_baja').on('click', '[data-baja]', function () { tipoBaja($(this).data('baja')); });
     $('#form_baja').on('submit', function (e) {
         e.preventDefault();
-        Copeba.enviar(URL_BOD + 'activo_baja', $(this).serialize(), 'No se pudo registrar la salida.').done(function () {
+        Copeba.enviar(URL_BOD + 'activo_baja', new FormData(this), 'No se pudo registrar la salida.').done(function () {
             Copeba.dialogo('dlg_baja', false); Copeba.exito('Salida registrada.'); recargar('activos');
         });
     });

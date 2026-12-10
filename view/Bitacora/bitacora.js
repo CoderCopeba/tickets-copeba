@@ -7,13 +7,13 @@ var ACCIONES = {
     login_fallido: 'Inicio de sesión fallido', login_bloqueado: 'Acceso bloqueado (muchos intentos)',
     contrasena_creada: 'Contraseña creada', contrasena_cambiada: 'Contraseña cambiada', contrasena_temporal: 'Contraseña temporal generada',
     usuario_creado: 'Usuario creado', usuario_editado: 'Usuario editado', usuario_eliminado: 'Usuario desactivado',
-    area_miembro: 'Membresía de área', permisos_cambiados: 'Permisos cambiados', documento_subido: 'Archivo subido', documento_quitado: 'Documento quitado', documento_editado: 'Documento editado', remota_solicitada: 'Conexión remota solicitada', remota_autorizada: 'Conexión remota autorizada', remota_rechazada: 'Conexión remota rechazada', ver_como: 'Ver como', config_compras: 'Configuración de compras',
+    area_miembro: 'Membresía de área', permisos_cambiados: 'Permisos cambiados', documento_subido: 'Archivo subido', documento_quitado: 'Documento quitado', documento_compartido: 'Documentos compartidos', documento_editado: 'Documento editado', remota_solicitada: 'Conexión remota solicitada', remota_autorizada: 'Conexión remota autorizada', remota_rechazada: 'Conexión remota rechazada', ver_como: 'Ver como', config_compras: 'Configuración de compras',
     bodega_entrada: 'Bodega: ingreso', bodega_salida: 'Bodega: entrega', bodega_traslado: 'Bodega: traslado', bodega_ajuste: 'Bodega: conteo',
     bodega_prestamo: 'Bodega: préstamo', bodega_devolucion: 'Bodega: devolución', activo_creado: 'Activo creado', activo_editado: 'Activo editado',
     activo_baja: 'Activo dado de baja', activo_donado: 'Activo donado',
     compra_solicitada: 'Compra solicitada', compra_reenviada: 'Compra reenviada', compra_regularizada: 'Compra regularizada',
     compra_aprobado: 'Compra aprobada', compra_devuelto: 'Compra devuelta', compra_rechazado: 'Compra rechazada', compra_realizada: 'Compra realizada',
-    compra_recibida: 'Compra recibida', compra_liquidada: 'Compra liquidada', compra_cancelada: 'Compra cancelada'
+    compra_recibida: 'Compra recibida', compra_liquidada: 'Compra liquidada', compra_cancelada: 'Compra cancelada', compra_opcion: 'Compra: opción o cotización', compra_comentario: 'Compra: comentario'
 };
 var GRUPOS = [
     { texto: 'Todo', filtro: null },
