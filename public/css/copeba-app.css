@@ -1288,6 +1288,18 @@ html[data-tema="oceano"] { --cp-resalte: #2ee6c5; --cp-resalte-texto: #05201b; -
 .select2-container .select2-selection--single .select2-selection__arrow::before { border-color: transparent transparent var(--cp-texto-suave) transparent !important; }
 .select2-container .select2-selection--single .select2-selection__arrow::after { border-color: var(--cp-texto-suave) transparent transparent transparent !important; }
 .select2-container .select2-selection--single .select2-selection__arrow b { border-top-color: var(--cp-texto-suave) !important; }
+/* Varias personas a la vez (p. ej. personal que va a una actividad): fichas discretas como .cp-chip */
+.select2-container .select2-selection--multiple .select2-selection__rendered { padding: 2px 8px 6px !important; }
+.select2-container .select2-selection--multiple .select2-selection__choice {
+    background: var(--cp-fondo-suave) !important; border: 1px solid var(--cp-borde) !important; color: var(--cp-texto) !important;
+    border-radius: 6px !important; font-size: 12.5px !important; font-weight: 500 !important; padding: 3px 8px !important; margin: 4px 6px 0 0 !important;
+    display: inline-flex !important; align-items: center; flex-direction: row;
+}
+.select2-container .select2-selection--multiple .select2-selection__choice__remove {
+    position: static !important; order: -1; float: none !important; border: 0 !important; background: none !important; padding: 0 !important;
+    color: var(--cp-texto-suave) !important; font-size: 15px !important; line-height: 1 !important; margin-right: 6px !important;
+}
+.select2-container .select2-selection--multiple .select2-selection__choice__remove:hover { color: var(--cp-texto) !important; }
 .select2-container .select2-selection__clear { color: var(--cp-texto-suave); margin-right: 6px; font-size: 16px; }
 .select2-container--focus .select2-selection, .select2-container--open .select2-selection {
     border-color: var(--cp-verde-oscuro) !important; box-shadow: 0 0 0 3px rgba(11, 74, 43, .12);

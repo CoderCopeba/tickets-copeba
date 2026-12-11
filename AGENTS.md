@@ -109,6 +109,10 @@ Si el diagnóstico dice que faltan migraciones, avisa a Informática; no las eje
    reportes (`view/Reportes`), "Ver como", adjuntos, correo y **tareas por área**
    (`models/Tarea.php`, `view/Tareas`: el Responsable o Suplente de un área asigna tareas a su gente)
    y **planificación semanal/mensual** (`models/Plan.php`, `view/Planificacion`),
+   **Mercadeo** (`models/Mercadeo.php`, `controller/mercadeo.php`: bocinas, carrileras y toldos en
+   `view/Bocinas|Carrileras|Toldos` sobre la pantalla compartida `view/Mercadeo/equipo.php`, usando la
+   bodega y los préstamos de Bodega; y `view/SolicitudesMercadeo`: actividades que piden instituciones de fuera (las registra la agencia con PDF y las confirman Jefe de Agencia, Gerencia y Mercadeo) o trabajos internos;
+   permiso `mercadeo_gestionar`),
    **Mi perfil** (`controller/perfil.php`, `view/MntPerfil`: foto, contacto, modo oscuro, pantalla inicial)
    y tickets **a petición de** otra persona (solo Informática; `tm_ticket.usu_crea` = quién lo registró).
    Usuarios nuevos: `cp` + código de la agencia (`tm_sede.sede_codigo`) + iniciales (ej. `cp01rdta`).

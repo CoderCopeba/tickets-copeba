@@ -241,18 +241,30 @@ class Bodega extends Conectar {
     /* ---------- Préstamos ---------- */
 
     public function prestar($bod_id, $art_id, $cantidad, $usu_resp, $evento, $devolver){
+        $ids = $this->prestar_lote($bod_id, array(array("art_id" => $art_id, "cantidad" => $cantidad)), $usu_resp, $evento, $devolver);
+        return $ids === false ? false : $ids[0];
+    }
+
+    /* Varios artículos a la misma persona y evento, todo o nada (p. ej. una solicitud a Mercadeo).
+       $renglones: [["art_id" => .., "cantidad" => ..], ...]. Devuelve los pres_id en el mismo orden,
+       o false si alguno no alcanza (entonces no se presta nada). */
+    public function prestar_lote($bod_id, array $renglones, $usu_resp, $evento, $devolver){
         $pdo = $this->Conexion();
         $pdo->beginTransaction();
         try {
-            if ($this->mover($bod_id, $art_id, "prestamo", -abs($cantidad), array("para_usu" => (int)$usu_resp, "motivo" => $evento)) === false){
-                $pdo->rollBack(); return false;
+            $ids = array();
+            $alta = $pdo->prepare("INSERT INTO td_prestamo (bod_id, art_id, pres_cantidad, usu_resp, pres_evento, fech_devolver, usu_crea)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?)");
+            foreach ($renglones as $r){
+                $cantidad = abs((int)$r["cantidad"]);
+                if ($this->mover($bod_id, $r["art_id"], "prestamo", -$cantidad, array("para_usu" => (int)$usu_resp, "motivo" => $evento)) === false){
+                    $pdo->rollBack(); return false;
+                }
+                $alta->execute(array((int)$bod_id, (int)$r["art_id"], $cantidad, (int)$usu_resp, $evento, $devolver, usuario_actual_id()));
+                $ids[] = (int)$pdo->lastInsertId();
             }
-            $pdo->prepare("INSERT INTO td_prestamo (bod_id, art_id, pres_cantidad, usu_resp, pres_evento, fech_devolver, usu_crea)
-                           VALUES (?, ?, ?, ?, ?, ?, ?)")
-                ->execute(array((int)$bod_id, (int)$art_id, abs($cantidad), (int)$usu_resp, $evento, $devolver, usuario_actual_id()));
-            $id = (int)$pdo->lastInsertId();
             $pdo->commit();
-            return $id;
+            return $ids;
         } catch (Exception $e){ $pdo->rollBack(); throw $e; }
     }
 
@@ -275,7 +287,7 @@ class Bodega extends Conectar {
 
     public function prestamos($bod_id){
         return $this->todos("
-            SELECT p.pres_id, p.pres_cantidad, p.pres_evento, p.fech_salida, p.fech_devolver, p.fech_devuelto, p.pres_estado_vuelta,
+            SELECT p.pres_id, p.art_id, p.pres_cantidad, p.pres_evento, p.fech_salida, p.fech_devolver, p.fech_devuelto, p.pres_estado_vuelta,
                    a.art_nom, TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS responsable,
                    (p.fech_devuelto IS NULL AND p.fech_devolver IS NOT NULL AND p.fech_devolver < CURDATE()) AS atrasado
             FROM td_prestamo p INNER JOIN tm_articulo a ON a.art_id = p.art_id

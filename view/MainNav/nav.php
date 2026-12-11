@@ -16,6 +16,13 @@
             array("dir" => "Compras",         "texto" => "Compras",      "icono" => "compras",  "roles" => ROLES_VALIDOS),
             array("dir" => "Bodega",          "texto" => "Bodega",       "icono" => "bodega",   "permiso" => "maneja_bodega"),
         )),
+        /* Mercadeo: el equipo solo lo ve quien gestiona Mercadeo; Solicitudes, todos */
+        array("grupo" => "Mercadeo", "icono" => "megafono", "opciones" => array(
+            array("dir" => "Bocinas",         "texto" => "Bocinas",      "icono" => "bocina",    "permiso" => "gestiona_mercadeo"),
+            array("dir" => "Carrileras",      "texto" => "Carrileras",   "icono" => "carrilera", "permiso" => "gestiona_mercadeo"),
+            array("dir" => "Toldos",          "texto" => "Toldos",       "icono" => "toldo",     "permiso" => "gestiona_mercadeo"),
+            array("dir" => "SolicitudesMercadeo", "texto" => "Solicitudes", "suelto" => "Solicitudes a Mercadeo", "icono" => "solicitud", "roles" => ROLES_VALIDOS),
+        )),
         array("grupo" => "Control", "icono" => "reportes", "opciones" => array(
             array("dir" => "Reportes",        "texto" => "Reportes",     "icono" => "reportes", "reportes" => true),
             array("dir" => "ControlUsuarios", "texto" => "Cuentas",      "icono" => "llave",    "soporte" => true),
@@ -33,10 +40,12 @@
         if (isset($o["soporte"])){ return es_soporte(); }
         return in_array(rol_actual(), $o["roles"], true);
     }
-    function nav_enlace($o, $actual){
+    /* $suelto: la opción se muestra fuera de su grupo (usa "suelto" como texto si lo tiene) */
+    function nav_enlace($o, $actual, $suelto = false){
         $activa = ($actual === $o["dir"]);
+        $texto = ($suelto && isset($o["suelto"])) ? $o["suelto"] : $o["texto"];
         return '<a href="../'.e($o["dir"]).'/" class="'.($activa ? "activa" : "").'"'.($activa ? ' aria-current="page"' : "").'>'
-              .icono($o["icono"]).'<span>'.e($o["texto"]).'</span></a>';
+              .icono($o["icono"]).'<span>'.e($texto).'</span></a>';
     }
     /* Carpeta de la pantalla actual, para marcar la opción activa */
     $pantalla_actual = basename(dirname($_SERVER["SCRIPT_NAME"] ?? ""));
@@ -63,7 +72,7 @@
             if (!isset($m["grupo"])) { if (nav_visible($m)) { echo nav_enlace($m, $pantalla_actual); } continue; }
             $visibles = array_values(array_filter($m["opciones"], "nav_visible"));
             if (!$visibles) { continue; }
-            if (count($visibles) === 1) { echo nav_enlace($visibles[0], $pantalla_actual); continue; }
+            if (count($visibles) === 1) { echo nav_enlace($visibles[0], $pantalla_actual, true); continue; }
             $abierto = in_array($pantalla_actual, array_column($visibles, "dir"), true); ?>
         <details class="cp-side-grupo<?php echo $abierto ? " con-activa" : ""; ?>" data-grupo="<?php echo e($m["grupo"]); ?>"<?php echo $abierto ? " open" : ""; ?>>
             <summary><?php echo icono($m["icono"]); ?><span><?php echo e($m["grupo"]); ?></span><span class="cp-side-flecha" aria-hidden="true"></span></summary>

@@ -218,6 +218,7 @@ function operacion_de_lectura(){
         "permiso.php" => array("lista"),
         "remota.php" => array("estado"),
         "documento_area.php" => array("inicio", "lista", "versiones", "ver", "accesos"),
+        "mercadeo.php" => array("equipo", "sol_inicio", "sol_detalle", "archivo"),
     );
     $archivo = basename($_SERVER["SCRIPT_NAME"] ?? "");
     $op = (string)($_GET["op"] ?? "");

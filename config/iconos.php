@@ -31,6 +31,11 @@ const ICONOS = array(
     "bitacora" => '<path d="M8 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8"/><path d="M5 3h3v18H5zM11 8h5M11 12h5M11 16h3"/>',
     "campana"  => '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
     "monitor"  => '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    "megafono" => '<path d="M3 10v4a1 1 0 0 0 1 1h3l8 5V4L7 9H4a1 1 0 0 0-1 1z"/><path d="M19 9a4 4 0 0 1 0 6"/>',
+    "bocina"   => '<rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="14" r="4"/><circle cx="12" cy="6.5" r="1.2"/>',
+    "carrilera" => '<path d="M6 3h12M6 3v13M18 3v13M6 16h12M8 21l4-5 4 5"/><path d="M9 7h6M9 11h4"/>',
+    "toldo"    => '<path d="M2 10 12 4l10 6z"/><path d="M5 10v10M19 10v10M2 10c1.7 1.5 3.3 1.5 5 0 1.7 1.5 3.3 1.5 5 0 1.7 1.5 3.3 1.5 5 0 1.7 1.5 3.3 1.5 5 0"/>',
+    "solicitud" => '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
 );
 
 function icono($nombre, $tam = 18, $grosor = 1.8){

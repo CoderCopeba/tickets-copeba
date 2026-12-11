@@ -238,7 +238,7 @@ var Copeba = (function ($) {
     }
 
     /* "2026-11-23 10:30:00" -> "10:30" */
-    function hora(valor) {
+    function horaTexto(valor) {
         return valor ? String(valor).substr(11, 5) : '';
     }
 
@@ -480,7 +480,7 @@ var Copeba = (function ($) {
        Reloj de agujas: casillas HH : MM, a. m./p. m. y una carátula. El input guarda
        "HH:MM" (24 h) oculto; el botón muestra "2:30 p. m.". Sigue el tema.
        Si se cambia el valor por código: .trigger('cp-fecha'). */
-    function hora(input) {
+    function selectorHora(input) {
         var $in = $(input);
         if ($in.data('cp-hora')) { return; }
         $in.data('cp-hora', true);
@@ -571,7 +571,7 @@ var Copeba = (function ($) {
         mostrarValor();
     }
 
-    $(function () { $('input[type="time"]').each(function () { hora(this); }); });
+    $(function () { $('input[type="time"]').each(function () { selectorHora(this); }); });
 
     /* ---------- Resumen de un ticket en ventana ----------
        Copeba.resumenTicket(id) muestra lo esencial sin salir de la pantalla; "Ver detalles"
@@ -618,7 +618,7 @@ var Copeba = (function ($) {
                 .append(t.solicitante_usuario ? $('<span class="cp-usuario-acceso">').text(t.solicitante_usuario) : null));
             if (t.creado_por) { dato('Creado por', document.createTextNode(t.creado_por)); }
             dato('Técnico', document.createTextNode(t.asignado || 'Sin asignar'));
-            dato('Creado', document.createTextNode(fecha(t.fecha) + ' ' + hora(t.fecha)));
+            dato('Creado', document.createTextNode(fecha(t.fecha) + ' ' + horaTexto(t.fecha)));
             $('#rt_descripcion').removeClass('cp-suave').html(t.html || '');   /* filtrado por html_limpio() en el servidor */
         }).fail(function (x) {
             if (resumenActual !== id) { return; }
@@ -636,8 +636,11 @@ var Copeba = (function ($) {
     return {
         exito: exito, aviso: aviso, error: error, confirmar: confirmar, pedirTexto: pedirTexto, dialogo: dialogo,
         leer: leer, enviar: enviar,
-        editor: editor, calendario: calendario, hora: hora, paginar: paginar,
-        param: param, folio: folio, fecha: fecha, hora: hora, iniciales: iniciales, estado: estado,
+        editor: editor, calendario: calendario, paginar: paginar,
+        param: param, folio: folio, fecha: fecha, iniciales: iniciales,
+        /* Copeba.hora("2026-11-23 10:30:00") -> "10:30"; Copeba.hora(input) pone el reloj propio en ese input.
+           Antes eran dos funciones con el mismo nombre y la segunda tapaba a la primera. */
+        hora: function (x) { return (x && x.nodeType === 1) ? selectorHora(x) : horaTexto(x); }, estado: estado,
         resumenTicket: resumenTicket
     };
 })(jQuery);
