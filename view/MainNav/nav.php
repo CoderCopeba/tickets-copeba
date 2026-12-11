@@ -13,7 +13,7 @@
         )),
         array("grupo" => "Recursos", "icono" => "bodega", "opciones" => array(
             array("dir" => "Documentos",      "texto" => "Documentos",   "icono" => "adjunto",  "permiso" => "puede_usar_documentos"),
-            array("dir" => "Compras",         "texto" => "Compras",      "icono" => "compras",  "roles" => ROLES_VALIDOS),
+            array("dir" => "Compras",         "texto" => gestiona_compras() ? "Compras" : "Mis solicitudes", "icono" => "compras", "roles" => ROLES_VALIDOS),
             array("dir" => "Bodega",          "texto" => "Bodega",       "icono" => "bodega",   "permiso" => "maneja_bodega"),
         )),
         array("grupo" => "Control", "icono" => "reportes", "opciones" => array(

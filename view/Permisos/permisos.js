@@ -8,7 +8,8 @@ $(function () {
         $(this).addClass('activa').siblings().removeClass('activa');
         $('[data-panel]').prop('hidden', true).filter('[data-panel="' + $(this).data('vista') + '"]').prop('hidden', false);
     });
-    $('#buscar, #f_sede, #f_area').on('input change', function () { $('#personas').removeData('cp-pagina'); pintarPersonas(); });
+    $('#buscar').on('input', function () { $('#personas').removeData('cp-pagina'); pintarPersonas(); });
+    $('#f_sede, #f_area').on('change', function () { $('#personas').removeData('cp-pagina'); pintarPersonas(); });
     $('#personas').on('click', '[data-id]', function () { abrir(Number($(this).attr('data-id'))); });
     $('#permisos').on('click', '[data-clave]', function () { verPermiso($(this).attr('data-clave')); });
     $('#detalle').on('click', '[data-todo]', function () {
@@ -125,7 +126,7 @@ function guardar(e) {
     var p = buscar(actual), $b = $('#btn_guardar').prop('disabled', true);
     Copeba.enviar(URL_PER + 'guardar', $(this).serialize() + '&usu_id=' + p.id, 'No se pudieron guardar los permisos.')
         .done(function (r) {
-            Copeba.toast(r.cambios ? r.cambios + ' cambio(s) aplicado(s). Aplica desde su siguiente clic.' : 'No había cambios.', { tipo: 'exito', titulo: p.nombre });
+            Copeba.toast(r.cambios ? r.cambios + ' cambio(s) aplicado(s). Aplica desde su siguiente clic.' : 'No había cambios.', { tipo: 'exito', titulo: p.nombre, segundos: 3 });
             cargar();
         })
         .always(function () { $b.prop('disabled', false); });

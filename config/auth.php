@@ -114,13 +114,7 @@ function auth_denegar($codigo, $modo, $mensaje = null){
             exit();
         }
         http_response_code($codigo);
-        $titulo = ($codigo === 404) ? "No encontrado" : "Acceso denegado";
-        echo '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'.e($titulo).'</title></head>'
-           . '<body style="font-family:sans-serif;padding:40px;">'
-           . '<h2>'.e($codigo).' – '.e($titulo).'</h2>'
-           . '<p>'.e($mensaje ?? "No tiene permiso para ver esta página.").'</p>'
-           . '<p><a href="'.e(Conectar::ruta()).'view/Home/">Volver al inicio</a></p>'
-           . '</body></html>';
+        error_pagina($codigo, $mensaje);
         exit();
     }
     http_response_code($codigo);
@@ -130,6 +124,46 @@ function auth_denegar($codigo, $modo, $mensaje = null){
     }
     echo json_encode(array("status" => "error", "code" => $codigo, "message" => $mensaje));
     exit();
+}
+
+/* Página de error (403/404) con la identidad del sistema: número grande, explicación y salidas claras */
+function error_pagina($codigo, $mensaje = null){
+    $es404 = ($codigo === 404);
+    $titulo = $es404 ? "No encontramos lo que buscas" : "Esta página no es para tu cuenta";
+    $texto = $mensaje ?? ($es404 ? "La página o el registro no existe, cambió de lugar o ya fue quitado." : "Tu cuenta no tiene permiso para ver esta página.");
+    $ayuda = $es404 ? "Revisa el enlace o vuelve a buscarlo desde el menú."
+                    : "Si crees que deberías tener acceso, pide a Informática que revise tus permisos (Administración → Permisos).";
+    $oscuro = false;
+    try { $oscuro = usuario_actual_id() !== null && tema_es_oscuro(tema_actual()); } catch (Throwable $e){}
+    $raiz = Conectar::ruta();
+    $logo = $raiz."public/img/copeba/".($oscuro ? "logo-copeba-oscuro.png" : "logo-copeba.png");
+    /* Ilustración: candado (403) o carpeta vacía (404) */
+    $dibujo = $es404
+        ? '<path d="M14 34a6 6 0 0 1 6-6h22l8 8h44a6 6 0 0 1 6 6v46a6 6 0 0 1-6 6H20a6 6 0 0 1-6-6z" fill="var(--suave)" stroke="var(--verde)" stroke-width="3"/><path d="M44 62l20 20M64 62L44 82" stroke="var(--verde)" stroke-width="5" stroke-linecap="round"/>'
+        : '<rect x="24" y="50" width="72" height="52" rx="10" fill="var(--suave)" stroke="var(--verde)" stroke-width="3"/><path d="M38 50V38a22 22 0 0 1 44 0v12" fill="none" stroke="var(--verde)" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="72" r="6" fill="var(--verde)"/><path d="M60 78v10" stroke="var(--verde)" stroke-width="5" stroke-linecap="round"/>';
+    echo '<!DOCTYPE html><html lang="es"'.($oscuro ? ' data-oscuro' : '').'><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+       . '<title>'.e($codigo).' · Copeba</title><style>'
+       . ':root{--fondo:#f4f6f2;--tarjeta:#fff;--texto:#14231a;--suave-t:#5b6b60;--verde:#0b5d33;--suave:#e3f1e8;--borde:#d9e2db}'
+       . 'html[data-oscuro]{--fondo:#0f1513;--tarjeta:#17201c;--texto:#e8efe9;--suave-t:#9db0a3;--verde:#4cc27a;--suave:#1c3326;--borde:#2a3830}'
+       . '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--fondo);color:var(--texto);font:16px/1.55 system-ui,"Segoe UI",sans-serif;padding:24px}'
+       . '.caja{width:min(640px,100%);text-align:center}.logo{height:44px;margin-bottom:28px}'
+       . '.chip{display:inline-block;font-size:12.5px;font-weight:600;color:var(--verde);background:var(--suave);border-radius:20px;padding:4px 12px;margin-bottom:14px}'
+       . '.num{font:800 clamp(88px,18vw,148px)/1 system-ui,sans-serif;color:var(--verde);letter-spacing:-4px;display:flex;align-items:center;justify-content:center;gap:8px}'
+       . '.num svg{width:clamp(84px,16vw,128px);height:auto}'
+       . 'h1{font-size:clamp(24px,4vw,32px);line-height:1.15;margin:14px 0 10px}p{margin:0 auto;max-width:52ch;color:var(--suave-t)}'
+       . '.ayuda{margin-top:22px;padding:14px 16px;border:1px solid var(--borde);border-radius:12px;background:var(--tarjeta);font-size:14px;text-align:left}'
+       . '.acc{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}'
+       . '.btn{min-height:46px;display:inline-flex;align-items:center;gap:8px;padding:0 20px;border-radius:10px;font:600 15px system-ui,sans-serif;text-decoration:none;cursor:pointer;border:1px solid var(--borde);background:var(--tarjeta);color:var(--texto)}'
+       . '.btn.pri{background:var(--verde);border-color:var(--verde);color:#fff}html[data-oscuro] .btn.pri{color:#0f1513}.btn:focus-visible{outline:3px solid var(--verde);outline-offset:2px}'
+       . '</style></head><body><main class="caja">'
+       . '<img class="logo" src="'.e($logo).'" alt="Copeba, R.L.">'
+       . '<div><span class="chip">'.($es404 ? "Error 404 · no encontrado" : "Error 403 · acceso restringido").'</span></div>'
+       . '<div class="num" aria-hidden="true">'.($es404 ? '4<svg viewBox="0 0 120 120">'.$dibujo.'</svg>4' : '4<svg viewBox="0 0 120 120">'.$dibujo.'</svg>3').'</div>'
+       . '<h1>'.e($titulo).'</h1><p>'.e($texto).'</p>'
+       . '<div class="ayuda">'.e($ayuda).'</div>'
+       . '<div class="acc"><a class="btn pri" href="'.e($raiz).'view/Home/">← Volver al inicio</a>'
+       . '<button type="button" class="btn" onclick="history.length > 1 ? history.back() : location.href=\''.e($raiz).'view/Home/\'">Regresar</button></div>'
+       . '</main></body></html>';
 }
 
 /* Relee de la base (una vez por petición) el tipo de cuenta y si sigue activa.
@@ -211,8 +245,8 @@ function operacion_de_lectura(){
         "tarea.php"   => array("lista", "personas", "detalle"),
         "plan.php"    => array("rango", "equipo_rango", "ver_plan", "tickets", "notas"),
         "perfil.php"  => array("ver", "foto"),
-        "bodega.php"  => array("inicio", "bodega", "movimientos", "prestamos", "activos", "donde_hay", "ticket_panel", "acta"),
-        "compra.php"  => array("inicio", "lista", "detalle", "config", "archivo"),
+        "bodega.php"  => array("inicio", "bodega", "movimientos", "prestamos", "activos", "donde_hay", "ticket_panel", "acta", "mantenimientos"),
+        "compra.php"  => array("inicio", "lista", "detalle", "config", "archivo", "aprobadores"),
         "notificacion.php" => array("resumen"),
         "bitacora.php" => array("lista"),
         "permiso.php" => array("lista"),

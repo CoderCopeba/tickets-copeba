@@ -45,7 +45,7 @@
         $lista = array();
         foreach ($compra->solicitudes() as $s){
             if (!$compra->puede_ver($s, $yo, es_admin(), $cache)){ continue; }
-            $s["folio"] = com_folio($s["sol_id"]);
+            $s["folio"] = $s["sol_folio"] ?: com_folio($s["sol_id"]);
             $s["mia"] = (int)$s["usu_id"] === $yo;
             $s["me_toca"] = $compra->le_toca($s, $yo, es_admin());
             $s["nivel"] = Compra::nivel($s);
@@ -82,7 +82,7 @@
             auth_denegar(403, "ajax", "Este paso no te corresponde o la solicitud ya cambió. Recarga la página.");
         }
     }
-    function com_folio($id){ return "SC-".str_pad((string)(int)$id, 4, "0", STR_PAD_LEFT); }
+    function com_folio($id){ return Compra::folio($id); }
     function com_url($id){ return "../Compras/?sol=".(int)$id; }
     /* Avisa a quien le toca el paso actual (y a quien la pidió, si cambia algo de su solicitud) */
     function com_avisar(Compra $compra, $sol_id, $titulo_pidio = null){
@@ -155,9 +155,21 @@
             ));
             break;
 
+        /* Quién aprobaría una solicitud de esta persona (nombres), al abrir "Nueva solicitud" */
+        case "aprobadores":
+            require_once("../models/Area.php");
+            $o = (new Area())->area_principal($yo);
+            $por_sede = $o["area_id"] ? (int)$compra->area_por_sede((int)$o["area_id"]) : 0;
+            echo json_encode(array(
+                "jefes"    => ($por_sede && $o["sede_id"]) ? $compra->nombres(array_diff($compra->jefes_sede((int)$o["sede_id"]), array($yo))) : array(),
+                "admin"    => $compra->nombres(array_diff($compra->encargados_paso("compra_aprobar"), array($yo))),
+                "gerencia" => $compra->nombres(array_diff($compra->encargados_paso("compra_gerencia"), array($yo))),
+            ));
+            break;
+
         case "detalle":
             $s = com_solicitud($compra, (int)($_POST["sol_id"] ?? 0));
-            $s["folio"] = com_folio($s["sol_id"]);
+            $s["folio"] = $s["sol_folio"] ?: com_folio($s["sol_id"]);
             $s["nivel"] = Compra::nivel($s);
             $s["me_toca"] = $compra->le_toca($s, $yo, es_admin());
             $s["mia"] = (int)$s["usu_id"] === $yo;
@@ -208,6 +220,9 @@
                     $d["proveedor"] = com_texto("proveedor", 150);
                     $d["factura"] = com_texto("factura", 40);
                     $d["total_real"] = com_dinero($_POST["total_real"] ?? "");
+                    $ubic = com_texto("ubicacion", 200);
+                    if ($ubic === ""){ com_error("Indica dónde está ahora lo que compraste."); }
+                    $d["motivo"] .= "\nUbicación actual: ".$ubic;
                     if ($d["proveedor"] === "" || $d["factura"] === "" || $d["total_real"] === null){
                         com_error("Para regularizar una compra ya hecha escribe el proveedor, el número de factura y el total pagado.");
                     }
@@ -269,20 +284,23 @@
             exit();
             break;
 
-        /* Cotizaciones: las agrega quien participa mientras no esté aprobada */
+        /* Opciones y cotizaciones: las agrega cualquiera que pueda ver la solicitud (su área en la central; toda la agencia fuera) */
         case "cotizacion":
             $s = com_solicitud($compra, (int)($_POST["sol_id"] ?? 0));
             if (!in_array($s["sol_estado"], array("revision", "por_aprobar", "gerencia", "devuelta", "aprobada"), true)){ com_error("Ya no se pueden agregar opciones."); }
-            if (!$compra->le_toca($s, $yo, es_admin()) && (int)$s["usu_id"] !== $yo){ auth_denegar(403, "ajax"); }
+            if (viendo_como()){ com_error("No se agregan opciones mientras usas \"Ver como\"."); }
             $enlace = com_enlace("enlace");
             if ($enlace === false){ com_error("El enlace no es válido (debe empezar con http:// o https://)."); }
             $d = array("proveedor" => com_texto("proveedor", 150), "entrega" => com_texto("entrega", 60) ?: null,
                        "garantia" => com_texto("garantia", 60) ?: null, "monto" => com_dinero($_POST["monto"] ?? ""),
                        "nota" => com_texto("nota", 300) ?: null, "enlace" => $enlace ?: null);
-            if ($d["proveedor"] === "" && $enlace){ $d["proveedor"] = com_dominio($enlace); }
-            if ($d["proveedor"] === ""){ com_error("Escribe el proveedor o pega el enlace."); }
-            if ($d["monto"] === null){ com_error("Escribe el precio total de esta opción."); }
             $hay = isset($_FILES["archivo"]) && $_FILES["archivo"]["error"] !== UPLOAD_ERR_NO_FILE;
+            /* Con la cotización adjunta basta: el archivo ya trae proveedor y precio */
+            if ($d["proveedor"] === "" && $enlace){ $d["proveedor"] = com_dominio($enlace); }
+            if ($d["proveedor"] === "" && $hay){ $d["proveedor"] = "Cotización adjunta"; }
+            if ($d["proveedor"] === ""){ com_error("Adjunta la cotización, pega el enlace o escribe el proveedor."); }
+            if ($d["monto"] === null && $hay){ $d["monto"] = 0; }
+            if ($d["monto"] === null){ com_error("Escribe el precio total, o adjunta la cotización."); }
             if ($hay && ($m = Archivo::validar($_FILES["archivo"])) !== null){ com_error("Cotización: ".$m); }
             if ($hay){ $d["arch_id"] = (new Archivo())->guardar($_FILES["archivo"], $yo); }
             $compra->agregar_cotizacion($s["sol_id"], $d);

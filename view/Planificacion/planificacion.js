@@ -311,7 +311,7 @@ function editarEnLinea($li, a) {
         $('<button type="submit" class="cp-btn cp-btn-primario">').text('Guardar'));
     $li.empty().append($form);
     Copeba.calendario($dia[0]);
-    Copeba.hora($hora[0]);
+    Copeba.selectorHora($hora[0]);
     $texto.trigger('focus');
     $form.on('submit', function (e) {
         e.preventDefault();

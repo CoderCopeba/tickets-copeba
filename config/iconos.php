@@ -27,7 +27,7 @@ const ICONOS = array(
     "enviar"   => '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
     "quitar"   => '<path d="M6 6l12 12M18 6 6 18"/>',
     "bodega"   => '<path d="M3 9l9-5 9 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M7 21v-8h10v8M7 17h10"/>',
-    "compras"  => '<path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+    "compras"  => '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.4a1.5 1.5 0 0 0 1.5 1.1h9.3a1.5 1.5 0 0 0 1.5-1.2L21.5 8H6"/>',
     "bitacora" => '<path d="M8 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8"/><path d="M5 3h3v18H5zM11 8h5M11 12h5M11 16h3"/>',
     "campana"  => '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
     "monitor"  => '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',

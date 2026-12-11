@@ -70,10 +70,12 @@
         if (!DocumentoArea::alcanza($n, $requerido)){ auth_denegar(403, $modo, "No tienes permiso en los documentos de esta área."); }
         return $n;
     }
+    /* Documento con el permiso calculado sobre él (respeta si solo le compartieron esa carpeta o ese documento) */
     function doc_documento(DocumentoArea $docs, $doca_id, $requerido, $modo = "ajax"){
         $d = $docs->documento($doca_id);
         if ($d === null){ auth_denegar(404, $modo, "El documento no existe."); }
-        doc_requiere($docs, $requerido, $d["area_id"], $d["sede_id"], $modo);
+        $n = $docs->nivel(usuario_actual_id(), $d["area_id"], $d["sede_id"], es_admin(), tiene_permiso("documentos_usar"), $d);
+        if (!DocumentoArea::alcanza($n, $requerido)){ auth_denegar(403, $modo, "No tienes permiso sobre este documento."); }
         return $d;
     }
 
@@ -86,8 +88,11 @@
         case "lista":
             $area = (int)($_POST["area_id"] ?? 0);
             $sede = doc_sede($_POST["sede_id"] ?? null);
-            $n = doc_requiere($docs, "ver", $area, $sede);
-            echo json_encode(array("documentos" => $docs->lista($area, $sede), "nivel" => $n,
+            $acc = $docs->acceso_en($yo, $area, $sede, es_admin(), tiene_permiso("documentos_usar"));
+            $n = DocumentoArea::nivel_de($acc);
+            if (!DocumentoArea::alcanza($n, "ver")){ auth_denegar(403, "ajax", "No tienes permiso en los documentos de esta área."); }
+            $lista = DocumentoArea::filtrar($acc, $docs->lista($area, $sede));
+            echo json_encode(array("documentos" => $lista, "nivel" => $n, "parcial" => $acc["propio"] === null && $n === "ver" && !array_filter($acc["filas"], function ($f){ return $f["acc_carpeta"] === null && $f["doca_id"] === null; }),
                                    "puede_editar" => DocumentoArea::alcanza($n, "editar"), "puede_quitar" => $n === "jefe"));
             break;
 
@@ -145,7 +150,7 @@
             $sede = doc_sede($_POST["sede_id"] ?? null);
             doc_requiere($docs, "jefe", $area, $sede);
             require_once("../models/Usuario.php");
-            echo json_encode(array("accesos" => $docs->accesos($area, $sede), "personas" => (new Usuario())->directorio()));
+            echo json_encode(array("accesos" => $docs->accesos($area, $sede), "personas" => $docs->personas_para_compartir()));
             break;
 
         case "compartir":
@@ -156,8 +161,20 @@
             $usu = (int)($_POST["usu_id"] ?? 0);
             if (!(new Usuario())->activo($usu)){ doc_error("Elige una persona activa."); }
             $editar = !empty($_POST["editar"]);
-            $docs->dar_acceso($area, $sede, $usu, $editar, $yo);
-            bitacora("documento_compartido", "documento", null, "Área ".$area.($sede ? " · sede ".$sede : "")." → usuario ".$usu.($editar ? " (puede subir)" : " (solo ver)"));
+            /* Qué se comparte: "area", "c:<carpeta>" o "d:<doca_id>" */
+            $que = (string)($_POST["que"] ?? "area");
+            $carpeta = null; $doca = null; $texto = "toda el área";
+            if (strpos($que, "c:") === 0){
+                $carpeta = trim(mb_substr(substr($que, 2), 0, 80));
+                if ($carpeta === ""){ doc_error("Elige la carpeta."); }
+                $texto = "carpeta ".$carpeta;
+            } elseif (strpos($que, "d:") === 0){
+                $d = $docs->documento((int)substr($que, 2));
+                if ($d === null || (int)$d["area_id"] !== $area || (int)$d["sede_id"] !== (int)$sede){ doc_error("Ese documento no es de esta área."); }
+                $doca = (int)$d["doca_id"]; $texto = "documento ".$d["doca_titulo"];
+            }
+            $docs->dar_acceso($area, $sede, $usu, $editar, $yo, $carpeta, $doca);
+            bitacora("documento_compartido", "documento", $doca, "Área ".$area.($sede ? " · sede ".$sede : "")." · ".$texto." → usuario ".$usu.($editar ? " (puede subir)" : " (solo ver)"));
             echo json_encode(array("status" => "ok"));
             break;
 
