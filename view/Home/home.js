@@ -213,7 +213,7 @@
     function pintarCompras(lista) {
         listaPaginada('#dia_compras', lista || [], 'No tienes solicitudes de compra en curso.', function (s) {
             var e = PASO_COMPRA[s.sol_estado] || [s.sol_estado, 'neutro'];
-            return filaIr('SC-' + String(s.sol_id).padStart(4, '0') + ' · ' + (s.resumen || ''), '../Compras/?sol=' + encodeURIComponent(s.sol_id),
+            return filaIr((s.sol_folio || 'SC-' + String(s.sol_id).padStart(4, '0')) + ' · ' + (s.resumen || ''), '../Compras/?sol=' + encodeURIComponent(s.sol_id),
                 $('<span class="cp-lista-meta">').append($('<span class="cp-estado">').addClass(e[1]).text(e[0]),
                     $('<span>').text('Q' + Number(s.sol_total_est).toFixed(2) + ' · ' + Copeba.fecha(s.fech_crea))), true);
         });

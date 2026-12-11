@@ -83,7 +83,7 @@ class Bodega extends Conectar {
     /* ---------- Catálogo ---------- */
 
     public function categorias(){
-        return $this->todos("SELECT c.catart_id, c.catart_nom, c.area_revisa_id, c.catart_presta, a.area_nom AS area_revisa
+        return $this->todos("SELECT c.catart_id, c.catart_nom, c.area_revisa_id, c.catart_presta, c.catart_depreciacion, a.area_nom AS area_revisa
                              FROM tm_categoria_articulo c LEFT JOIN tm_area a ON a.area_id = c.area_revisa_id
                              WHERE c.est = 1 ORDER BY c.catart_id");
     }
@@ -288,6 +288,7 @@ class Bodega extends Conectar {
     /* Activos de las sedes de las bodegas que maneja (todos si es administrador o Informática) */
     public function activos($usu_id, $ver_todos){
         $sql = "SELECT t.act_id, t.act_codigo, t.act_descrip, t.act_serie, t.act_valor, t.act_estado, t.act_equipo, t.act_rustdesk_id,
+                       t.catart_id, t.act_tipo, t.act_marca, t.act_modelo, t.act_depreciacion, t.act_amortizable, c.catart_nom, c.catart_depreciacion,
                        t.usu_resp, t.area_id, t.sede_id, t.fech_compra, t.act_baja_destino, t.act_baja_motivo, t.act_baja_acta, t.arch_acta, t.fech_baja,
                        TRIM(CONCAT(COALESCE(u.usu_nom, ''), ' ', COALESCE(u.usu_ape, ''))) AS responsable,
                        a.area_nom, s.sede_nom
@@ -295,13 +296,47 @@ class Bodega extends Conectar {
                 LEFT JOIN tm_usuario u ON u.usu_id = t.usu_resp
                 LEFT JOIN tm_area a ON a.area_id = t.area_id
                 LEFT JOIN tm_sede s ON s.sede_id = t.sede_id
+                LEFT JOIN tm_categoria_articulo c ON c.catart_id = t.catart_id
                 WHERE t.est = 1";
         $p = array();
         if (!$ver_todos){
             $sql .= " AND t.sede_id IN (SELECT b.sede_id FROM tm_bodega b WHERE b.est = 1 AND ".self::SQL_MANEJA.")";
             $p = array((int)$usu_id, (int)$usu_id);
         }
-        return $this->todos($sql." ORDER BY t.act_id DESC LIMIT 3000", $p);
+        return array_map(array(self::class, "depreciar"), $this->todos($sql." ORDER BY t.act_id DESC LIMIT 3000", $p));
+    }
+
+    /* Depreciación en línea recta: % anual (el del activo o el de su categoría) desde la fecha de compra.
+       Agrega: dep_anual, dep_pct (acumulado, máx. 100), valor_actual y dep_total (ya no tiene valor contable). */
+    public static function depreciar(array $a){
+        $anual = $a["act_depreciacion"] !== null ? (float)$a["act_depreciacion"] : ($a["catart_depreciacion"] !== null ? (float)$a["catart_depreciacion"] : null);
+        $a["dep_anual"] = ((int)$a["act_amortizable"] === 1) ? $anual : null;
+        $a["dep_pct"] = null; $a["valor_actual"] = null; $a["dep_total"] = false;
+        if ($a["dep_anual"] && $a["act_valor"] !== null && $a["fech_compra"]){
+            $anios = max(0, (time() - strtotime($a["fech_compra"])) / (365.25 * 86400));
+            $pct = min(100, round($anios * $a["dep_anual"], 1));
+            $a["dep_pct"] = $pct;
+            $a["valor_actual"] = round((float)$a["act_valor"] * (1 - $pct / 100), 2);
+            $a["dep_total"] = $pct >= 100;
+        }
+        return $a;
+    }
+
+    /* ---------- Mantenimientos del activo (no cambian los datos de compra) ---------- */
+    public function mantenimientos($act_id){
+        return $this->todos("SELECT m.mant_id, m.mant_fecha, m.mant_tipo, m.mant_descrip, m.mant_costo, m.mant_proveedor, m.fech_crea,
+                                    TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS registro
+                             FROM td_activo_mantenimiento m INNER JOIN tm_usuario u ON u.usu_id = m.usu_crea
+                             WHERE m.act_id = ? AND m.est = 1 ORDER BY m.mant_fecha DESC, m.mant_id DESC", array((int)$act_id));
+    }
+    public function agregar_mantenimiento($act_id, array $d){
+        $this->ejecutar("INSERT INTO td_activo_mantenimiento (act_id, mant_fecha, mant_tipo, mant_descrip, mant_costo, mant_proveedor, usu_crea) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            array((int)$act_id, $d["fecha"], $d["tipo"], $d["descrip"], $d["costo"], $d["proveedor"], usuario_actual_id()));
+    }
+
+    /* Porcentaje anual de depreciación de una categoría (administrador) */
+    public function guardar_depreciacion($catart_id, $pct){
+        return $this->ejecutar("UPDATE tm_categoria_articulo SET catart_depreciacion = ? WHERE catart_id = ?", array($pct, (int)$catart_id));
     }
 
     public function activo_por_acta($arch_id){
@@ -324,10 +359,12 @@ class Bodega extends Conectar {
     public function crear_activo(array $d){
         $pdo = $this->Conexion();
         $codigo = $d["act_codigo"] !== "" ? $d["act_codigo"] : "TMP-".bin2hex(random_bytes(6));
-        $pdo->prepare("INSERT INTO tm_activo (act_codigo, art_id, act_descrip, act_serie, act_valor, usu_resp, area_id, sede_id,
-                                              act_estado, act_equipo, act_rustdesk_id, sol_id, fech_compra)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            ->execute(array($codigo, $d["art_id"] ?? null, $d["act_descrip"], $d["act_serie"] ?? null, $d["act_valor"] ?? null,
+        $pdo->prepare("INSERT INTO tm_activo (act_codigo, art_id, catart_id, act_descrip, act_tipo, act_marca, act_modelo, act_serie, act_valor,
+                                              act_depreciacion, act_amortizable, usu_resp, area_id, sede_id, act_estado, act_equipo, act_rustdesk_id, sol_id, fech_compra)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            ->execute(array($codigo, $d["art_id"] ?? null, $d["catart_id"] ?? null, $d["act_descrip"], $d["act_tipo"] ?? null, $d["act_marca"] ?? null,
+                            $d["act_modelo"] ?? null, $d["act_serie"] ?? null, $d["act_valor"] ?? null, $d["act_depreciacion"] ?? null,
+                            isset($d["act_amortizable"]) ? (int)$d["act_amortizable"] : 1,
                             $d["usu_resp"] ?? null, $d["area_id"] ?? null, $d["sede_id"] ?? null, $d["act_estado"] ?? "en_uso",
                             $d["act_equipo"] ?? null, $d["act_rustdesk_id"] ?? null, $d["sol_id"] ?? null, $d["fech_compra"] ?? null));
         $id = (int)$pdo->lastInsertId();
@@ -338,11 +375,13 @@ class Bodega extends Conectar {
     }
 
     public function editar_activo($act_id, array $d){
-        return $this->ejecutar("UPDATE tm_activo SET act_descrip = ?, act_serie = ?, act_valor = ?, usu_resp = ?, area_id = ?, sede_id = ?,
-                                       act_estado = ?, act_equipo = ?, act_rustdesk_id = ?
+        return $this->ejecutar("UPDATE tm_activo SET catart_id = ?, act_descrip = ?, act_tipo = ?, act_marca = ?, act_modelo = ?, act_serie = ?, act_valor = ?,
+                                       act_depreciacion = ?, act_amortizable = ?, usu_resp = ?, area_id = ?, sede_id = ?,
+                                       act_estado = ?, act_equipo = ?, act_rustdesk_id = ?, fech_compra = ?
                                 WHERE act_id = ? AND est = 1 AND act_estado NOT IN ('baja', 'donado')",
-            array($d["act_descrip"], $d["act_serie"], $d["act_valor"], $d["usu_resp"], $d["area_id"], $d["sede_id"],
-                  $d["act_estado"], $d["act_equipo"], $d["act_rustdesk_id"], (int)$act_id));
+            array($d["catart_id"], $d["act_descrip"], $d["act_tipo"], $d["act_marca"], $d["act_modelo"], $d["act_serie"], $d["act_valor"],
+                  $d["act_depreciacion"], $d["act_amortizable"], $d["usu_resp"], $d["area_id"], $d["sede_id"],
+                  $d["act_estado"], $d["act_equipo"], $d["act_rustdesk_id"], $d["fech_compra"], (int)$act_id));
     }
 
     /* Baja o donación con acta: el activo sale del inventario (se conserva el registro) */

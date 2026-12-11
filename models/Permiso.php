@@ -26,8 +26,11 @@
         }
 
         public function persona($usu_id){
-            foreach ($this->personas() as $p){ if ((int)$p["usu_id"] === (int)$usu_id){ return $p; } }
-            return null;
+            $s = $this->Conexion()->prepare("SELECT u.usu_id, u.usu_nom, u.usu_ape, u.usu_usuario, u.rol_id, ".SQL_PERMISOS_CUENTA."
+                                             FROM tm_usuario u WHERE u.usu_id = ? AND u.est = 1");
+            $s->execute(array(AREA_GERENCIA, (int)$usu_id));
+            $f = $s->fetch(PDO::FETCH_ASSOC);
+            return $f ?: null;
         }
 
         /* Guarda los permisos marcados: solo las diferencias con la base; lo igual a la base queda en NULL */

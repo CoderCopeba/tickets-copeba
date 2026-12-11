@@ -13,9 +13,9 @@ const PERMISOS = array(
     "compras_revisar"     => array("Compras", "Dar la revisión técnica", "De las categorías que revisa su área (cómputo: Informática; promocionales: Mercadeo).", "Responsable o Suplente del área que revisa"),
     "compras_aprobar_sede"=> array("Compras", "Aprobar compras pequeñas de su sede", "Como Jefe de Agencia, dentro de los montos. Útil para quien cubre al jefe.", "Responsable o Suplente de Jefatura de Agencia"),
     "compras_aprobar"     => array("Compras", "Aprobar compras (Administración)", "Las que no aprueba el Jefe de Agencia.", ""),
-    "compras_gerencia"    => array("Compras", "Aprobar compras grandes (Gerencia)", "Desde el monto configurado.", ""),
+    "compras_gerencia"    => array("Compras", "Aprobar compras grandes (Gerencia)", "Desde el monto configurado.", "Responsable de Gerencia y Administración"),
     "compras_comprar"     => array("Compras", "Realizar las compras", "Registra proveedor, factura y total.", ""),
-    "compras_liquidar"    => array("Compras", "Liquidar compras (Contabilidad)", "Último paso de la solicitud.", ""),
+    "compras_liquidar"    => array("Compras", "Liquidar compras (Contabilidad)", "Último paso de la solicitud.", "Responsable o Suplente de Contabilidad"),
     "viaticos_liquidar"   => array("Compras", "Liquidar viáticos (Contabilidad)", "Para el módulo de viáticos.", ""),
     "documentos_usar"     => array("Documentos", "Usar Documentos de su área", "Ve y sube los documentos de su propia área. Solo los ve su área, salvo que compartan.", ""),
     "bodega_todas"        => array("Bodega", "Manejar todas las bodegas", "Sin esto, maneja solo las de su área en su sede.", ""),
@@ -33,6 +33,8 @@ const SQL_PERMISOS_CUENTA = "
               WHERE au.usu_id = u.usu_id AND au.est = 1 AND au.fun_id IN (1, 2) AND a.area_nom = 'Jefatura de Agencia') AS jefe_sede,
        EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_categoria_articulo c ON c.area_revisa_id = au.area_id AND c.est = 1
               WHERE au.usu_id = u.usu_id AND au.est = 1 AND au.fun_id IN (1, 2)) AS revisor,
+       EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
+              WHERE au.usu_id = u.usu_id AND au.est = 1 AND au.fun_id IN (1, 2) AND a.area_nom = 'Contabilidad') AS contabilidad,
        EXISTS(SELECT 1 FROM td_documento_acceso da WHERE da.usu_id = u.usu_id AND da.est = 1) AS docs_compartidos,
        (SELECT GROUP_CONCAT(CONCAT(pu.perm_clave, ':', pu.perm_valor)) FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id) AS ajustes";
 
@@ -50,6 +52,8 @@ function permisos_base(array $c){
         "reportes_ver"         => !empty($c["responsable_reportes"]),
         "compras_revisar"      => !empty($c["revisor"]),
         "compras_aprobar_sede" => !empty($c["jefe_sede"]),
+        "compras_gerencia"     => !empty($c["responsable_reportes"]),
+        "compras_liquidar"     => !empty($c["contabilidad"]),
         "bitacora_ver"         => !empty($c["atiende"]),
     );
 }
@@ -71,6 +75,14 @@ function permisos_efectivos(array $c){
     $r = array();
     foreach (array_keys(PERMISOS) as $k){ $r[$k] = array_key_exists($k, $aj) ? $aj[$k] : !empty($base[$k]); }
     return $r;
+}
+
+/* ¿Interviene en compras (aprobar, revisar, comprar...)? Si no, el menú dice "Mis solicitudes" */
+function gestiona_compras(){
+    foreach (array("compras_ver_todas", "compras_revisar", "compras_aprobar_sede", "compras_aprobar", "compras_gerencia", "compras_comprar", "compras_liquidar") as $p){
+        if (tiene_permiso($p)){ return true; }
+    }
+    return false;
 }
 
 /* Para el menú (call_user_func necesita una función sin argumentos) */

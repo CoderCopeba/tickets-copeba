@@ -476,11 +476,11 @@ var Copeba = (function ($) {
         });
     })();
 
-    /* ---------- Hora propia (Copeba.hora, reemplaza al reloj gris del navegador) ----------
+    /* ---------- Hora propia (Copeba.selectorHora, reemplaza al reloj gris del navegador) ----------
        Reloj de agujas: casillas HH : MM, a. m./p. m. y una carátula. El input guarda
        "HH:MM" (24 h) oculto; el botón muestra "2:30 p. m.". Sigue el tema.
        Si se cambia el valor por código: .trigger('cp-fecha'). */
-    function hora(input) {
+    function selectorHora(input) {
         var $in = $(input);
         if ($in.data('cp-hora')) { return; }
         $in.data('cp-hora', true);
@@ -571,7 +571,112 @@ var Copeba = (function ($) {
         mostrarValor();
     }
 
-    $(function () { $('input[type="time"]').each(function () { hora(this); }); });
+    $(function () { $('input[type="time"]').each(function () { selectorHora(this); }); });
+
+    /* ---------- Selector de archivo con vista previa ----------
+       <input type="file" data-cp-archivo data-texto="Factura o comprobante" data-ayuda="PDF o foto · máx. 5 MB">
+       Cuadro para elegir o arrastrar, miniatura (imagen) o ficha (PDF, Word...) y "Ver en grande". */
+    var ICO_SUBIR = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>';
+    function verGrande(f, url) {
+        var $d = $('#cp_visor');
+        if (!$d.length) {
+            $d = $('<dialog class="cp-dialogo cp-dialogo-ancho cp-visor" id="cp_visor" aria-label="Vista previa">').append(
+                $('<header>').append($('<h2>'), $('<button type="button" class="cp-dialogo-x" aria-label="Cerrar">').text('×').on('click', function () { $d[0].close(); })),
+                $('<div class="cp-dialogo-cuerpo cp-visor-cuerpo">')).appendTo('body');
+            $d.on('close', function () { $d.find('.cp-visor-cuerpo').empty(); });
+        }
+        $d.find('h2').text(f.name);
+        var $c = $d.find('.cp-visor-cuerpo').empty();
+        if (/^image\//.test(f.type)) { $c.append($('<img>').attr({ src: url, alt: f.name })); }
+        else if (f.type === 'application/pdf') { $c.append($('<iframe>').attr({ src: url, title: f.name })); }
+        else { $c.append($('<p class="cp-vacio">').text('Este tipo de archivo no tiene vista previa aquí. Se subirá tal cual: ' + f.name)); }
+        $d[0].showModal();
+    }
+    function archivo(input) {
+        var $in = $(input);
+        if ($in.data('cp-archivo-listo')) { return; }
+        $in.data('cp-archivo-listo', true).addClass('cp-oculto');
+        if (!input.id) { input.id = 'cp_arch_' + Math.random().toString(36).slice(2, 8); }
+        var url = null;
+        var $zona = $('<label class="cp-adjuntos cp-subir-zona">').attr('for', input.id).append(
+            $('<span class="cp-adjuntos-ico">').html(ICO_SUBIR),
+            $('<span class="cp-adjuntos-txt">').append($('<strong>').text($in.attr('data-texto') || 'Elige o arrastra el archivo aquí'),
+                $('<small>').text($in.attr('data-ayuda') || 'PDF o foto · máx. 5 MB')),
+            $('<span class="cp-btn cp-btn-borde cp-btn-chico">').text('Elegir archivo'));
+        var $prev = $('<div class="cp-subir-prev" hidden>');
+        $in.after($zona, $prev);
+        function pintar() {
+            if (url) { URL.revokeObjectURL(url); url = null; }
+            var f = input.files && input.files[0];
+            $zona.prop('hidden', !!f); $prev.prop('hidden', !f).empty();
+            if (!f) { return; }
+            url = URL.createObjectURL(f);
+            var e = String(f.name.split('.').pop() || '').toUpperCase().slice(0, 4);
+            var $mini = /^image\//.test(f.type) ? $('<img class="cp-subir-mini" alt="">').attr('src', url) : $('<span class="cp-subir-mini cp-subir-ext">').text(e);
+            $prev.append($mini,
+                $('<span class="cp-subir-info">').append($('<strong>').text(f.name), $('<small>').text(f.size > 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB')),
+                $('<span class="cp-subir-acc">').append(
+                    $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico">').text('Ver en grande').on('click', function () { verGrande(f, url); }),
+                    $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico">').text('Cambiar').on('click', function () { input.click(); }),
+                    $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico cp-btn-peligro" aria-label="Quitar archivo">').text('Quitar').on('click', function () { input.value = ''; pintar(); })));
+        }
+        $in.on('change', pintar);
+        $zona.on('dragover', function (ev) { ev.preventDefault(); $zona.addClass('cp-arrastrando'); })
+             .on('dragleave drop', function () { $zona.removeClass('cp-arrastrando'); })
+             .on('drop', function (ev) { ev.preventDefault(); var fs = ev.originalEvent.dataTransfer.files; if (fs.length) { input.files = fs; pintar(); } });
+        $in.closest('form').on('reset', function () { setTimeout(pintar, 0); });
+    }
+    $(function () { $('input[type="file"][data-cp-archivo]').each(function () { archivo(this); }); });
+
+    /* ---------- Excel (.xlsx real, sin librerías) ----------
+       Copeba.excel('reporte.xlsx', 'Hoja', [['Título'], ['Columna', 'Valor'], ['A', 12.5]])
+       Números van como número; lo demás como texto. Primera columna más ancha. */
+    var CRC = null;
+    function crc32(b) {
+        if (!CRC) { CRC = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) { c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } CRC[n] = c >>> 0; } }
+        var x = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) { x = CRC[(x ^ b[i]) & 0xFF] ^ (x >>> 8); } return (x ^ 0xFFFFFFFF) >>> 0;
+    }
+    function zip(archivos) {   /* [{nombre, texto}] -> Blob ZIP sin compresión */
+        var enc = new TextEncoder(), partes = [], central = [], pos = 0;
+        function u16(v) { return [v & 255, (v >> 8) & 255]; }
+        function u32(v) { return [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255]; }
+        archivos.forEach(function (a) {
+            var nom = enc.encode(a.nombre), dat = enc.encode(a.texto), crc = crc32(dat);
+            var com = [].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(dat.length), u32(dat.length), u16(nom.length), u16(0));
+            var loc = new Uint8Array([0x50, 0x4b, 3, 4].concat(com));
+            partes.push(loc, nom, dat);
+            central.push(new Uint8Array([0x50, 0x4b, 1, 2].concat(u16(20), com, u16(0), u16(0), u16(0), u32(0), u32(pos))), nom);
+            pos += loc.length + nom.length + dat.length;
+        });
+        var tam = central.reduce(function (s, p) { return s + p.length; }, 0);
+        var fin = new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0].concat(u16(archivos.length), u16(archivos.length), u32(tam), u32(pos), u16(0)));
+        return new Blob(partes.concat(central, [fin]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    }
+    function excel(nombre, hoja, filas) {
+        var x = function (v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''); };
+        var col = function (i) { var s = ''; i++; while (i) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+        var datos = filas.map(function (f, r) {
+            return '<row r="' + (r + 1) + '">' + f.map(function (v, c) {
+                var ref = col(c) + (r + 1);
+                if (v === null || v === undefined || v === '') { return ''; }
+                if (typeof v === 'number' || (/^-?\d+(\.\d+)?$/.test(String(v)) && String(v).length < 15 && !/^0\d/.test(String(v)))) { return '<c r="' + ref + '"><v>' + Number(v) + '</v></c>'; }
+                return '<c r="' + ref + '" t="inlineStr"' + (r === 0 ? ' s="1"' : '') + '><is><t xml:space="preserve">' + x(v) + '</t></is></c>';
+            }).join('') + '</row>';
+        }).join('');
+        var cab = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+        var blob = zip([
+            { nombre: '[Content_Types].xml', texto: cab + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+            { nombre: '_rels/.rels', texto: cab + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+            { nombre: 'xl/workbook.xml', texto: cab + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + x(String(hoja).slice(0, 31)) + '" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+            { nombre: 'xl/_rels/workbook.xml.rels', texto: cab + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+            { nombre: 'xl/styles.xml', texto: cab + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>' },
+            { nombre: 'xl/worksheets/sheet1.xml', texto: cab + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="42" customWidth="1"/><col min="2" max="8" width="16" customWidth="1"/></cols><sheetData>' + datos + '</sheetData></worksheet>' }
+        ]);
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = nombre;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    }
 
     /* ---------- Resumen de un ticket en ventana ----------
        Copeba.resumenTicket(id) muestra lo esencial sin salir de la pantalla; "Ver detalles"
@@ -636,7 +741,7 @@ var Copeba = (function ($) {
     return {
         exito: exito, aviso: aviso, error: error, confirmar: confirmar, pedirTexto: pedirTexto, dialogo: dialogo,
         leer: leer, enviar: enviar,
-        editor: editor, calendario: calendario, hora: hora, paginar: paginar,
+        editor: editor, calendario: calendario, selectorHora: selectorHora, paginar: paginar, excel: excel, archivo: archivo,
         param: param, folio: folio, fecha: fecha, hora: hora, iniciales: iniciales, estado: estado,
         resumenTicket: resumenTicket
     };

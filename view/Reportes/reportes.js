@@ -169,9 +169,8 @@ $(document).on('mouseenter focus', '[data-tip]', function () {
 /* ---------- Exportar todo el reporte a CSV ---------- */
 function exportar() {
     if (!datos) { return; }
-    var sep = ';', l = [];
-    function celda(v) { v = String(v === null || v === undefined ? '' : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-    function fila(arr) { l.push(arr.map(celda).join(sep)); }
+    var l = [];
+    function fila(arr) { l.push(arr); }
     var k = datos.indicadores;
     fila(['Reporte de actividad', 'Copeba Tickets']); fila(['Desde', $('#desde').val()]); fila(['Hasta', $('#hasta').val()]); fila([]);
     fila(['Recibidos', k.recibidos]); fila(['Resueltos', k.resueltos]); fila(['Resueltos a tiempo', k.en_sla]);
@@ -199,11 +198,7 @@ function exportar() {
         fila(['Bodega', 'Entradas', 'Salidas', 'Movimientos']); $.each(b.bodegas, function (_, f) { fila([f.nombre, f.entradas, f.salidas, f.valor]); }); fila([]);
         fila(['Debajo del mínimo: artículo', 'Bodega', 'Hay', 'Mínimo']); $.each(b.bajo_minimo, function (_, f) { fila([f.art_nom, f.bod_nom, f.exi_cantidad, f.exi_minimo]); });
     }
-    var blob = new Blob(['﻿' + l.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'reporte_' + $('#desde').val() + '_a_' + $('#hasta').val() + '.csv';
-    document.body.appendChild(a); a.click(); a.remove();
+    Copeba.excel('reporte_' + $('#desde').val() + '_a_' + $('#hasta').val() + '.xlsx', 'Reporte', l);
 }
 
 /* ===================== Compras y bodega ===================== */

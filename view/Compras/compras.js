@@ -63,7 +63,7 @@ $(function () {
     $('#form_cot').on('submit', function (e) {
         e.preventDefault();
         var fd = new FormData(this); fd.append('sol_id', actual);
-        if (!fd.get('proveedor') && !fd.get('enlace')) { Copeba.aviso('Escribe el proveedor o pega el enlace.'); return; }
+        if (!fd.get('proveedor') && !fd.get('enlace') && !$('#cot_archivo')[0].files.length) { Copeba.aviso('Adjunta la cotización, pega el enlace o escribe el proveedor.'); return; }
         Copeba.enviar(URL_COM + 'cotizacion', fd, 'No se pudo agregar la opción.')
             .done(function () { Copeba.dialogo('dlg_cot', false); abrir(actual); });
     });
@@ -257,11 +257,14 @@ function pintarDetalle(r) {
     }
 
     /* Cotizaciones */
-    var editaCot = ['revision', 'por_aprobar', 'gerencia', 'devuelta', 'aprobada'].indexOf(s.sol_estado) !== -1 && (s.me_toca || s.mia);
-    if (r.cotizaciones.length || editaCot) {
+    /* Agrega opciones cualquiera que vea la solicitud; recomendar o quitar, quien pidió o a quien le toca */
+    var abiertaCot = ['revision', 'por_aprobar', 'gerencia', 'devuelta', 'aprobada'].indexOf(s.sol_estado) !== -1;
+    var editaCot = abiertaCot && (s.me_toca || s.mia);
+    if (r.cotizaciones.length || abiertaCot) {
         $d.append($('<h3 class="cp-panel-titulo" style="font-size:14px;margin:18px 0 8px">').text('Opciones de compra y cotizaciones'));
         if (r.cotizaciones.length) {
-            var menor = Math.min.apply(null, r.cotizaciones.map(function (c) { return Number(c.cot_monto); }));
+            var conMonto = r.cotizaciones.filter(function (c) { return Number(c.cot_monto) > 0; });
+            var menor = conMonto.length ? Math.min.apply(null, conMonto.map(function (c) { return Number(c.cot_monto); })) : -1;
             var $c = $('<table class="cp-tabla cp-cotiz"><thead><tr><th>Opción</th><th>Entrega</th><th>Garantía</th><th class="cp-der">Total</th><th></th></tr></thead><tbody></tbody></table>');
             $.each(r.cotizaciones, function (i, c) {
                 var $acc = $('<td class="cp-der">');
@@ -277,13 +280,13 @@ function pintarDetalle(r) {
                             enlaceSeguro(c.cot_enlace) ? $('<a target="_blank" rel="noopener noreferrer" class="cp-btn cp-btn-borde cp-btn-chico">').attr('href', c.cot_enlace).text('Ver en la tienda') : null,
                             Number(c.arch_id) ? $('<a target="_blank" rel="noopener" class="cp-btn cp-btn-borde cp-btn-chico">').attr('href', URL_COM + 'archivo&id=' + encodeURIComponent(c.arch_id)).text('Cotización') : null) : null),
                     $('<td>').text(c.cot_entrega || '—'), $('<td>').text(c.cot_garantia || '—'),
-                    $('<td class="monto cp-der">').text(q(c.cot_monto)), $acc));
+                    $('<td class="monto cp-der">').text(Number(c.cot_monto) > 0 ? q(c.cot_monto) : 'Ver cotización'), $acc));
             });
             $d.append($('<div class="cp-tabla-caja">').append($c));
         } else {
             $d.append($('<p class="cp-suave" style="font-size:12.5px">').text('Opcional: agrega enlaces o cotizaciones para comparar proveedor, entrega, garantía y precio.'));
         }
-        if (editaCot) { $d.append($('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico" data-accion="cotizacion">').text(r.cotizaciones.length ? '+ Agregar otra opción' : '+ Agregar opción o cotización')); }
+        if (abiertaCot) { $d.append($('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico" data-accion="cotizacion">').text(r.cotizaciones.length ? '+ Agregar otra opción' : '+ Agregar opción o cotización')); }
     }
 
     /* Acciones */
@@ -441,10 +444,11 @@ function calcular() {
     var total = 0, maxU = 0, m = cat.montos;
     $.each(datosRenglones(), function (_, x) { var p = dinero(x.precio); total += p * (Number(x.cantidad) || 0); maxU = Math.max(maxU, p); });
     $('#total_est').text(q(total));
-    var t;
-    if ($('#sol_regularizar').val() === '1') { t = 'Una regularización la aprueba Administración.'; }
-    else if (maxU <= m.jefe_unidad && total <= m.jefe_total) { t = 'Si tu área es de agencia, la aprueba tu Jefe de Agencia (hasta ' + q(m.jefe_unidad) + ' por unidad y ' + q(m.jefe_total) + ' en total). Si no, Administración.'; }
-    else { t = 'La aprueba Administración' + (total >= m.gerencia ? ' y después Gerencia (desde ' + q(m.gerencia) + ')' : '') + '.'; }
+    var t, ap = aprobadores || { jefes: [], admin: [], gerencia: [] };
+    var nombres = function (l, alterno) { return l.length ? l.join(', ') : alterno; };
+    if ($('#sol_regularizar').val() === '1') { t = 'La aprueba: ' + nombres(ap.admin, 'Administración') + ' (regularización).'; }
+    else if (ap.jefes.length && maxU <= m.jefe_unidad && total <= m.jefe_total) { t = 'La aprueba: ' + nombres(ap.jefes, 'tu Jefe de Agencia') + ' (hasta ' + q(m.jefe_unidad) + ' por unidad y ' + q(m.jefe_total) + ' en total).'; }
+    else { t = 'La aprueba: ' + nombres(ap.admin, 'Administración') + (total >= m.gerencia ? '; después Gerencia: ' + nombres(ap.gerencia, 'Gerencia') + ' (desde ' + q(m.gerencia) + ')' : '') + '.'; }
     $('#quien_aprueba').text(t + ' Si incluye equipo de cómputo o promocionales, antes lo revisa el área técnica.');
 }
 
@@ -470,7 +474,9 @@ function buscarDuplicados() {
     $a.append($('<small class="cp-bloque" style="margin-top:4px">').text('Si es lo mismo, coordina con esa persona en lugar de enviar otra solicitud.'));
 }
 
+var aprobadores = null;
 function nueva(regularizar, tick) {
+    if (!aprobadores) { $.post(URL_COM + 'aprobadores').done(function (r) { r = Copeba.leer(r); if (r && r.admin) { aprobadores = r; calcular(); } }); }
     var f = $('#form_sol')[0];
     f.reset();
     $('#sol_id').val(''); $('#sol_tick').val(tick || ''); $('#sol_regularizar').val(regularizar ? '1' : '');
