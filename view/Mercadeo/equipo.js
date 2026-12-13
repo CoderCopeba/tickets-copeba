@@ -184,7 +184,7 @@ function cargar() {
         datos = r;
         if (primera) {
             opciones('#pr_resp', r.personas, 'usu_id', function (p) { return p.usu_nom + ' ' + p.usu_ape + ' (' + p.usu_usuario + ')'; }, '');
-            $('#pr_resp').select2({ width: '100%', allowClear: true, placeholder: 'Elegir persona…', dropdownParent: $('#dlg_prestar'),
+            $('#pr_resp').select2({ width: '100%', allowClear: true, placeholder: 'Elegir persona…', dropdownParent: $('#pr_resp').parent().addClass('cp-campo-lista'),
                                     language: { noResults: function () { return 'Sin resultados'; } } });
         }
         listas.equipo.datos(r.existencias);

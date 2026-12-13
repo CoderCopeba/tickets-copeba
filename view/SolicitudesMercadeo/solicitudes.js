@@ -187,7 +187,7 @@ function abrirNueva() {
         $.each(cat.personas, function (_, u) {
             $p.append($('<option>').val(u.usu_id).text(u.usu_usuario + ' · ' + nombreDe(u)));
         });
-        $p.select2({ width: '100%', placeholder: 'Buscar por código o nombre…', dropdownParent: $('#dlg_nueva') });
+        $p.select2({ width: '100%', placeholder: 'Buscar por código o nombre…', dropdownParent: $p.parent().addClass('cp-campo-lista') });
     }
     $p.val(null).trigger('change');
     mostrarUsuario();
