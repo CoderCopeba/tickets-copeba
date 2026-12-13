@@ -100,7 +100,7 @@ class Inicio extends Conectar {
     /* Mis solicitudes de compra en curso (y las cerradas en los últimos 7 días) */
     public function mis_compras($usu_id){
         return $this->todos("
-            SELECT s.sol_id, s.sol_estado, s.sol_total_est, s.fech_crea,
+            SELECT s.sol_id, s.sol_folio, s.sol_estado, s.sol_total_est, s.fech_crea,
                    (SELECT GROUP_CONCAT(CONCAT(r.ren_cantidad, 'x ', r.ren_descrip) ORDER BY r.ren_id SEPARATOR ' · ')
                       FROM td_solicitud_renglon r WHERE r.sol_id = s.sol_id AND r.est = 1) AS resumen
             FROM tm_solicitud_compra s

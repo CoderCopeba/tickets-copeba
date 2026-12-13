@@ -1010,21 +1010,161 @@ CREATE TABLE `td_solicitud_comentario` (
 ALTER TABLE `tm_activo`
   ADD COLUMN `arch_acta` int DEFAULT NULL COMMENT 'Acta firmada (PDF o foto)' AFTER `act_baja_acta`;
 
+-- Documentos: compartir toda el área, una carpeta o un solo documento.
+-- Ambas NULL = toda el área (como hasta ahora). Aplicar UNA vez en la nube (cuenta .root).
+ALTER TABLE `td_documento_acceso` ADD COLUMN `acc_carpeta` varchar(80) DEFAULT NULL COMMENT 'Solo esta carpeta' AFTER `usu_id`;
+ALTER TABLE `td_documento_acceso` ADD COLUMN `doca_id` int DEFAULT NULL COMMENT 'Solo este documento' AFTER `acc_carpeta`;
+
+-- 1) Folio propio de compras: SC-AAMMDD-NN (número del día). TiDB reparte los AUTO_INCREMENT
+--    en bloques (por eso salían SC-0004 y luego SC-30001).
+-- 2) Activos: datos de compra, depreciación y mantenimientos.
+-- Solo agrega. Aplicar UNA vez en la nube (cuenta .root).
+
+ALTER TABLE `tm_solicitud_compra` ADD COLUMN `sol_folio` varchar(16) DEFAULT NULL COMMENT 'SC-AAMMDD-NN' AFTER `sol_id`;
+UPDATE `tm_solicitud_compra` s
+  INNER JOIN (SELECT sol_id, CONCAT('SC-', DATE_FORMAT(fech_crea, '%y%m%d'), '-',
+                     LPAD(ROW_NUMBER() OVER (PARTITION BY DATE(fech_crea) ORDER BY fech_crea, sol_id), 2, '0')) AS f
+              FROM `tm_solicitud_compra`) x ON x.sol_id = s.sol_id
+  SET s.sol_folio = x.f
+  WHERE s.sol_folio IS NULL;
+ALTER TABLE `tm_solicitud_compra` ADD UNIQUE KEY `uq_sol_folio` (`sol_folio`);
+
+-- Porcentaje anual de depreciación por categoría (lo edita el administrador)
+ALTER TABLE `tm_categoria_articulo` ADD COLUMN `catart_depreciacion` decimal(5,2) DEFAULT NULL COMMENT '% anual; NULL = no se deprecia';
+UPDATE `tm_categoria_articulo` SET `catart_depreciacion` = 33.33 WHERE `catart_nom` IN ('Equipo de cómputo', 'Accesorios de cómputo');
+UPDATE `tm_categoria_articulo` SET `catart_depreciacion` = 20.00 WHERE `catart_nom` IN ('Mobiliario', 'Vehículos', 'Utilería');
+UPDATE `tm_categoria_articulo` SET `catart_depreciacion` = 25.00 WHERE `catart_nom` = 'Mantenimiento y ferretería';
+
+ALTER TABLE `tm_activo` ADD COLUMN `catart_id` int DEFAULT NULL COMMENT 'Categoría (equipo de cómputo, mobiliario...)' AFTER `art_id`;
+ALTER TABLE `tm_activo` ADD COLUMN `act_tipo` varchar(80) DEFAULT NULL COMMENT 'Impresora, laptop, escritorio...' AFTER `act_descrip`;
+ALTER TABLE `tm_activo` ADD COLUMN `act_marca` varchar(80) DEFAULT NULL AFTER `act_tipo`;
+ALTER TABLE `tm_activo` ADD COLUMN `act_modelo` varchar(80) DEFAULT NULL AFTER `act_marca`;
+ALTER TABLE `tm_activo` ADD COLUMN `act_depreciacion` decimal(5,2) DEFAULT NULL COMMENT '% anual; NULL = el de su categoría' AFTER `act_valor`;
+ALTER TABLE `tm_activo` ADD COLUMN `act_amortizable` tinyint NOT NULL DEFAULT '1' COMMENT '0 = no se deprecia (terrenos, obras de arte)' AFTER `act_depreciacion`;
+
+CREATE TABLE `td_activo_mantenimiento` (
+  `mant_id` int NOT NULL AUTO_INCREMENT,
+  `act_id` int NOT NULL,
+  `mant_fecha` date NOT NULL,
+  `mant_tipo` varchar(20) NOT NULL DEFAULT 'preventivo' COMMENT 'preventivo | correctivo | mejora',
+  `mant_descrip` varchar(500) NOT NULL,
+  `mant_costo` decimal(12,2) DEFAULT NULL,
+  `mant_proveedor` varchar(150) DEFAULT NULL,
+  `usu_crea` int NOT NULL,
+  `fech_crea` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `est` int NOT NULL DEFAULT '1',
+  PRIMARY KEY (`mant_id`),
+  KEY `ix_mant_activo` (`act_id`),
+  CONSTRAINT `fk_mant_activo` FOREIGN KEY (`act_id`) REFERENCES `tm_activo` (`act_id`),
+  CONSTRAINT `fk_mant_usuario` FOREIGN KEY (`usu_crea`) REFERENCES `tm_usuario` (`usu_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- AVANCE (borrador) para Mercadeo: planificación de eventos y préstamo/reserva de equipo
+-- (bocinas, toldos, mesas...). Solo tablas: todavía no hay pantallas.
+-- El equipo físico ya vive en Bodega (tm_articulo / td_existencia / td_prestamo, categoría "Utilería"):
+-- un evento RESERVA artículos de una bodega y, al entregarlos, se registra el préstamo normal (pres_id).
+-- Quien continúe este módulo puede ajustar estas tablas con una migración nueva.
+-- Solo agrega. Aplicar UNA vez en la nube (cuenta .root).
+
+CREATE TABLE `tm_evento` (
+  `eve_id` int NOT NULL AUTO_INCREMENT,
+  `eve_nombre` varchar(150) NOT NULL,
+  `eve_tipo` varchar(30) NOT NULL DEFAULT 'evento' COMMENT 'feria, campaña, asamblea, aniversario, capacitación...',
+  `eve_descrip` text DEFAULT NULL,
+  `area_id` int DEFAULT NULL COMMENT 'Área organizadora (Mercadeo)',
+  `sede_id` int DEFAULT NULL COMMENT 'Agencia donde se hace',
+  `eve_lugar` varchar(200) DEFAULT NULL COMMENT 'Dirección o lugar si es fuera de una agencia',
+  `fech_inicio` datetime NOT NULL,
+  `fech_fin` datetime NOT NULL,
+  `eve_estado` varchar(12) NOT NULL DEFAULT 'planificado' COMMENT 'planificado | confirmado | en_curso | realizado | cancelado',
+  `eve_presupuesto` decimal(12,2) DEFAULT NULL,
+  `eve_asistentes` int DEFAULT NULL COMMENT 'Personas esperadas',
+  `usu_resp` int DEFAULT NULL COMMENT 'Encargado del evento',
+  `usu_crea` int NOT NULL,
+  `fech_crea` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `fech_modi` datetime DEFAULT NULL,
+  `est` int NOT NULL DEFAULT '1',
+  PRIMARY KEY (`eve_id`),
+  KEY `ix_evento_fecha` (`fech_inicio`, `eve_estado`),
+  CONSTRAINT `fk_evento_area` FOREIGN KEY (`area_id`) REFERENCES `tm_area` (`area_id`),
+  CONSTRAINT `fk_evento_sede` FOREIGN KEY (`sede_id`) REFERENCES `tm_sede` (`sede_id`),
+  CONSTRAINT `fk_evento_resp` FOREIGN KEY (`usu_resp`) REFERENCES `tm_usuario` (`usu_id`),
+  CONSTRAINT `fk_evento_crea` FOREIGN KEY (`usu_crea`) REFERENCES `tm_usuario` (`usu_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Equipo reservado para el evento (sale de una bodega). Sirve para avisar choques:
+-- dos eventos que piden las mismas bocinas en fechas que se cruzan.
+CREATE TABLE `td_evento_recurso` (
+  `evr_id` int NOT NULL AUTO_INCREMENT,
+  `eve_id` int NOT NULL,
+  `bod_id` int NOT NULL,
+  `art_id` int NOT NULL,
+  `evr_cantidad` int NOT NULL DEFAULT '1',
+  `fech_salida` datetime NOT NULL,
+  `fech_devolver` datetime NOT NULL,
+  `evr_estado` varchar(12) NOT NULL DEFAULT 'reservado' COMMENT 'reservado | entregado | devuelto | cancelado',
+  `pres_id` int DEFAULT NULL COMMENT 'Préstamo de bodega al entregarlo',
+  `evr_nota` varchar(300) DEFAULT NULL,
+  `usu_crea` int NOT NULL,
+  `fech_crea` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`evr_id`),
+  KEY `ix_evr_evento` (`eve_id`),
+  KEY `ix_evr_articulo_fecha` (`art_id`, `fech_salida`, `fech_devolver`),
+  CONSTRAINT `fk_evr_evento` FOREIGN KEY (`eve_id`) REFERENCES `tm_evento` (`eve_id`),
+  CONSTRAINT `fk_evr_bodega` FOREIGN KEY (`bod_id`) REFERENCES `tm_bodega` (`bod_id`),
+  CONSTRAINT `fk_evr_articulo` FOREIGN KEY (`art_id`) REFERENCES `tm_articulo` (`art_id`),
+  CONSTRAINT `fk_evr_prestamo` FOREIGN KEY (`pres_id`) REFERENCES `td_prestamo` (`pres_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Lista de pendientes del evento (quién hace qué y para cuándo)
+CREATE TABLE `td_evento_pendiente` (
+  `evp_id` int NOT NULL AUTO_INCREMENT,
+  `eve_id` int NOT NULL,
+  `evp_texto` varchar(300) NOT NULL,
+  `usu_resp` int DEFAULT NULL,
+  `fech_limite` date DEFAULT NULL,
+  `evp_hecho` tinyint NOT NULL DEFAULT '0',
+  `fech_hecho` datetime DEFAULT NULL,
+  `usu_crea` int NOT NULL,
+  `fech_crea` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `est` int NOT NULL DEFAULT '1',
+  PRIMARY KEY (`evp_id`),
+  KEY `ix_evp_evento` (`eve_id`),
+  CONSTRAINT `fk_evp_evento` FOREIGN KEY (`eve_id`) REFERENCES `tm_evento` (`eve_id`),
+  CONSTRAINT `fk_evp_resp` FOREIGN KEY (`usu_resp`) REFERENCES `tm_usuario` (`usu_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Gastos del evento; si se compró por el sistema, enlaza la solicitud de compra
+CREATE TABLE `td_evento_gasto` (
+  `evg_id` int NOT NULL AUTO_INCREMENT,
+  `eve_id` int NOT NULL,
+  `evg_concepto` varchar(200) NOT NULL,
+  `evg_monto` decimal(12,2) NOT NULL,
+  `sol_id` int DEFAULT NULL COMMENT 'Solicitud de compra relacionada',
+  `usu_crea` int NOT NULL,
+  `fech_crea` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `est` int NOT NULL DEFAULT '1',
+  PRIMARY KEY (`evg_id`),
+  KEY `ix_evg_evento` (`eve_id`),
+  CONSTRAINT `fk_evg_evento` FOREIGN KEY (`eve_id`) REFERENCES `tm_evento` (`eve_id`),
+  CONSTRAINT `fk_evg_solicitud` FOREIGN KEY (`sol_id`) REFERENCES `tm_solicitud_compra` (`sol_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- ===== 2026-12-11_mercadeo.sql =====
 -- =====================================================================
--- Migración 2026-12-11: área de Mercadeo (equipo para eventos y solicitudes).
+-- Migración 2026-12-11: solicitudes a Mercadeo (se apoya en 2026-12-11_mercadeo_eventos.sql).
 --
---  Solo CREA tablas y CARGA datos iniciales (no borra ni cambia datos
---  existentes). Compatible con TiDB y MySQL 8. Aplicar UNA sola vez en la nube,
---  con la cuenta .root y bd_copeba_tickets seleccionada.
+--  Solo agrega (y marca Utilería como prestable). Compatible con TiDB y MySQL 8.
+--  Aplicar UNA sola vez en la nube, con la cuenta .root, DESPUÉS de mercadeo_eventos.
 --
---  - Bocinas, carrileras y toldos son artículos de Bodega que se prestan y vuelven:
---    se agregan tres categorías prestables y la bodega de Mercadeo en la sede central.
---    El inventario, los préstamos y las devoluciones usan las tablas de Bodega.
+--  - El equipo (bocinas, carrileras, toldos, mesas...) son artículos de la categoría
+--    "Utilería" en la bodega de Mercadeo. Se prestan y vuelven, por eso Utilería pasa a prestable.
+--    Las pantallas Bocinas / Carrileras / Toldos muestran los artículos cuyo nombre empieza así.
 --  - Solicitudes a Mercadeo, de dos tipos:
 --     ACTIVIDAD: lo que pide una institución, persona o grupo de fuera (carta en PDF).
---       La registra la secretaria de la agencia. Apoyos: prestación de equipo,
---       patrocinio, donación, promotor y presencia (personas que van).
+--       La registra la agencia. Apoyos: prestación de equipo, patrocinio, donación,
+--       promotor y presencia (personal que va). Crea su evento (tm_evento) y el equipo
+--       pedido queda reservado en td_evento_recurso (así se ven los choques de fechas).
 --       Necesita el visto bueno de Jefe de Agencia, Gerencia y Mercadeo.
 --       pendiente -> revision -> confirmada (o reprogramada) -> entregada -> completada
 --       (o rechazada / cancelada, con observación)
@@ -1034,27 +1174,23 @@ ALTER TABLE `tm_activo`
 -- =====================================================================
 SET NAMES utf8mb4;
 
--- 1. Categorías prestables que revisa Mercadeo
-INSERT INTO `tm_categoria_articulo` (`catart_nom`, `area_revisa_id`, `catart_presta`)
-SELECT x.nom, a.area_id, 1
-FROM (SELECT 'Bocinas' AS nom UNION ALL SELECT 'Carrileras' UNION ALL SELECT 'Toldos') x
-CROSS JOIN `tm_area` a
-WHERE a.area_nom = 'Mercadeo'
-  AND NOT EXISTS (SELECT 1 FROM `tm_categoria_articulo` c WHERE c.catart_nom = x.nom);
+-- 1. Utilería se presta y se devuelve
+UPDATE `tm_categoria_articulo` SET `catart_presta` = 1 WHERE `catart_nom` = 'Utilería';
 
 -- 2. Bodega de Mercadeo en la sede central (la manejan sus integrantes)
 INSERT INTO `tm_bodega` (`bod_nom`, `area_id`, `sede_id`, `bod_descrip`)
-SELECT 'Mercadeo (equipo para eventos)', a.area_id, s.sede_id, 'Bocinas, carrileras y toldos que se prestan'
+SELECT 'Mercadeo (equipo para eventos)', a.area_id, s.sede_id, 'Bocinas, carrileras, toldos y demás utilería que se presta'
 FROM `tm_area` a CROSS JOIN `tm_sede` s
 WHERE a.area_nom = 'Mercadeo' AND s.sede_tipo = 'central' AND s.est = 1
   AND NOT EXISTS (SELECT 1 FROM `tm_bodega` b WHERE b.area_id = a.area_id AND b.sede_id = s.sede_id)
 ORDER BY s.sede_id
 LIMIT 1;
 
--- 3. Solicitudes a Mercadeo
+-- 3. Solicitudes a Mercadeo (eve_id: el evento que crea una actividad)
 CREATE TABLE IF NOT EXISTS `tm_solicitud_mercadeo` (
   `smer_id` int NOT NULL AUTO_INCREMENT,
   `smer_tipo` varchar(10) NOT NULL COMMENT 'actividad | trabajo',
+  `eve_id` int DEFAULT NULL COMMENT 'Actividad: su evento (fechas, equipo reservado)',
   `usu_id` int NOT NULL COMMENT 'Quién la registró',
   `sede_id` int DEFAULT NULL COMMENT 'Agencia solicitante',
   `smer_solicitante` varchar(200) DEFAULT NULL COMMENT 'Actividad: institución, persona o grupo que pide',
@@ -1087,7 +1223,9 @@ CREATE TABLE IF NOT EXISTS `tm_solicitud_mercadeo` (
   KEY `ix_smer_estado` (`smer_estado`, `est`),
   KEY `ix_smer_usuario` (`usu_id`),
   KEY `ix_smer_sede` (`sede_id`),
-  KEY `ix_smer_evento` (`smer_solicitante`, `fech_evento`),
+  KEY `ix_smer_evento_fecha` (`smer_solicitante`, `fech_evento`),
+  KEY `ix_smer_evento` (`eve_id`),
+  CONSTRAINT `fk_smer_evento` FOREIGN KEY (`eve_id`) REFERENCES `tm_evento` (`eve_id`),
   CONSTRAINT `fk_smer_usuario` FOREIGN KEY (`usu_id`) REFERENCES `tm_usuario` (`usu_id`),
   CONSTRAINT `fk_smer_atiende` FOREIGN KEY (`usu_atiende`) REFERENCES `tm_usuario` (`usu_id`),
   CONSTRAINT `fk_smer_sede` FOREIGN KEY (`sede_id`) REFERENCES `tm_sede` (`sede_id`),
@@ -1097,22 +1235,7 @@ CREATE TABLE IF NOT EXISTS `tm_solicitud_mercadeo` (
   CONSTRAINT `fk_smer_vb_mercadeo` FOREIGN KEY (`vb_mercadeo_usu`) REFERENCES `tm_usuario` (`usu_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='Solicitudes de actividades o de trabajo a Mercadeo';
 
--- 4. Equipo pedido en cada solicitud (pres_id: el préstamo de Bodega al entregarlo)
-CREATE TABLE IF NOT EXISTS `td_solicitud_mercadeo_equipo` (
-  `smeq_id` int NOT NULL AUTO_INCREMENT,
-  `smer_id` int NOT NULL,
-  `art_id` int NOT NULL,
-  `smeq_cantidad` int NOT NULL DEFAULT '1',
-  `pres_id` int DEFAULT NULL,
-  PRIMARY KEY (`smeq_id`),
-  KEY `ix_smeq_solicitud` (`smer_id`),
-  KEY `ix_smeq_prestamo` (`pres_id`),
-  CONSTRAINT `fk_smeq_solicitud` FOREIGN KEY (`smer_id`) REFERENCES `tm_solicitud_mercadeo` (`smer_id`),
-  CONSTRAINT `fk_smeq_articulo` FOREIGN KEY (`art_id`) REFERENCES `tm_articulo` (`art_id`),
-  CONSTRAINT `fk_smeq_prestamo` FOREIGN KEY (`pres_id`) REFERENCES `td_prestamo` (`pres_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
--- 5. Personal que va a la actividad (apoyo "presencia"); se ve su código de usuario
+-- 4. Personal que va a la actividad (apoyo "presencia"); se ve su código de usuario
 CREATE TABLE IF NOT EXISTS `td_solicitud_mercadeo_persona` (
   `smer_id` int NOT NULL,
   `usu_id` int NOT NULL,
@@ -1122,13 +1245,13 @@ CREATE TABLE IF NOT EXISTS `td_solicitud_mercadeo_persona` (
   CONSTRAINT `fk_smpe_usuario` FOREIGN KEY (`usu_id`) REFERENCES `tm_usuario` (`usu_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- 6. Historial: cambios de estado y notas de seguimiento (no se borran ni se editan)
+-- 5. Historial: cambios de estado, vistos buenos y notas de seguimiento (no se borran ni se editan)
 CREATE TABLE IF NOT EXISTS `td_solicitud_mercadeo_seguimiento` (
   `smseg_id` int NOT NULL AUTO_INCREMENT,
   `smer_id` int NOT NULL,
   `usu_id` int NOT NULL COMMENT 'Quién lo escribió',
   `smseg_tipo` varchar(10) NOT NULL COMMENT 'estado | nota | visto',
-  `smseg_estado` varchar(12) DEFAULT NULL COMMENT 'Estado al que pasó (tipo estado)',
+  `smseg_estado` varchar(12) DEFAULT NULL COMMENT 'Estado al que pasó',
   `smseg_texto` varchar(1000) DEFAULT NULL,
   `fech_crea` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`smseg_id`),

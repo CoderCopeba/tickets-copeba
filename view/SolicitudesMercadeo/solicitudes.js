@@ -188,14 +188,20 @@ function abrirNueva() {
     Copeba.dialogo('dlg_nueva');
 }
 
+/* Texto de una etiqueta; si es obligatoria lleva el asterisco rojo */
+function etiqueta(sel, texto, obligatoria) {
+    $(sel).text(texto);
+    if (obligatoria) { $(sel).append(' ', $('<span class="cp-obligatorio" aria-hidden="true">').text('*')); }
+}
+
 function cambiarTipo(t) {
     $('#nv_tipo').val(t);
     $('#nv_tipos button').removeClass('activa').filter('[data-tipo="' + t + '"]').addClass('activa');
     var act = t === 'actividad';
-    $('#nv_titulo_lbl').text(act ? 'Nombre o tipo de actividad *' : 'Qué trabajo necesitas *');
+    etiqueta('#nv_titulo_lbl', act ? 'Nombre o tipo de actividad' : 'Qué trabajo necesitas', true);
     $('#nv_titulo').attr('placeholder', act ? 'Ej. Acto de clausura, feria comunitaria' : 'Ej. Banner para la agencia');
-    $('#nv_requerida_lbl').text(act ? 'Fecha requerida (entrega) *' : 'Para cuándo lo necesitas (opcional)');
-    $('#nv_descrip_lbl').text(act ? 'Descripción de la solicitud *' : 'Describe el trabajo *');
+    etiqueta('#nv_requerida_lbl', act ? 'Fecha requerida (entrega)' : 'Para cuándo lo necesitas (opcional)', act);
+    etiqueta('#nv_descrip_lbl', act ? 'Descripción de la solicitud' : 'Describe el trabajo', true);
     $('#nv_descrip').attr('placeholder', act ? 'Qué piden exactamente (cantidades, montos, detalles)' : 'Medidas, textos, cantidad, colores, dónde se usará…');
     mostrarSecciones();
 }
@@ -215,8 +221,8 @@ function renglon() {
     var $s = $('<select class="cp-control" name="art_id" aria-label="Equipo">').append($('<option value="">').text('Elegir equipo…'));
     var grupos = {};
     $.each(cat.articulos, function (_, a) {
-        if (!grupos[a.catart_nom]) { grupos[a.catart_nom] = $('<optgroup>').attr('label', a.catart_nom).appendTo($s); }
-        grupos[a.catart_nom].append($('<option>').val(a.art_id).text(a.art_nom + ' · ' + a.disponible + ' disponible' + (Number(a.disponible) === 1 ? '' : 's')));
+        if (!grupos[a.grupo]) { grupos[a.grupo] = $('<optgroup>').attr('label', a.grupo).appendTo($s); }
+        grupos[a.grupo].append($('<option>').val(a.art_id).text(a.art_nom + ' · ' + a.disponible + ' disponible' + (Number(a.disponible) === 1 ? '' : 's')));
     });
     $('#nv_renglones').append($('<div class="cp-renglon" style="grid-template-columns:1fr 90px 32px">').append(
         $s,
@@ -351,18 +357,27 @@ function pintarDetalle(r) {
                                       : $('<span class="cp-estado pendiente">').text('Prestado desde ' + Copeba.fecha(x.fech_salida));
             } else if (GESTIONA && ['pendiente', 'revision', 'confirmada', 'reprogramada'].indexOf(s.smer_estado) !== -1) {
                 var hay = disponibles[x.art_id] || 0;
-                if (hay < Number(x.smeq_cantidad)) { falta = true; }
-                sit = $('<span class="cp-estado">').addClass(hay >= Number(x.smeq_cantidad) ? 'abierto' : 'cerrado').text(hay + ' disponible' + (hay === 1 ? '' : 's') + ' hoy');
+                if (hay < Number(x.cantidad)) { falta = true; }
+                sit = $('<span class="cp-estado">').addClass(hay >= Number(x.cantidad) ? 'abierto' : 'cerrado').text(hay + ' disponible' + (hay === 1 ? '' : 's') + ' hoy');
             } else {
                 sit = $('<span class="cp-suave">').text('—');
             }
             $t.find('tbody').append($('<tr>').append(
-                $('<td>').append($('<span>').text(x.art_nom), $('<small class="cp-suave cp-bloque">').text(x.catart_nom)),
-                $('<td class="cp-der cp-mono">').text(x.smeq_cantidad),
+                $('<td>').append($('<span>').text(x.art_nom), $('<small class="cp-suave cp-bloque">').text(x.grupo)),
+                $('<td class="cp-der cp-mono">').text(x.cantidad),
                 $('<td>').append(sit)));
         });
         $c.append($('<div class="cp-tabla-caja">').append($t));
         if (falta) { $c.append($('<p class="cp-ayuda-caja aviso">').text('Hoy no hay suficiente de todo lo pedido. Revisa los préstamos pendientes antes de entregar.')); }
+        /* El mismo equipo reservado para otras actividades en fechas que se cruzan */
+        if (r.choques && r.choques.length && ['pendiente', 'revision', 'confirmada', 'reprogramada'].indexOf(s.smer_estado) !== -1) {
+            $.each(r.choques, function (_, x) {
+                var junto = Number(x.otros) + Number(x.evr_cantidad), sobra = junto <= Number(x.total);
+                $c.append($('<p class="cp-ayuda-caja">').addClass(sobra ? '' : 'aviso').text(
+                    x.art_nom + ': también reservado para ' + x.eventos + ' (' + x.otros + ') en las mismas fechas. ' +
+                    (sobra ? 'Alcanza: hay ' + x.total + ' en total.' : 'No alcanza: entre todas piden ' + junto + ' y hay ' + x.total + '.')));
+            });
+        }
     }
 
     /* Personal que va */

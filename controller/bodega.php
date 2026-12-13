@@ -26,6 +26,13 @@
         $v = str_replace(array("Q", ",", " "), "", (string)($_POST[$campo] ?? ""));
         return ($v === "" || !is_numeric($v) || (float)$v < 0) ? null : round((float)$v, 2);
     }
+    /* "33.33" -> 33.33 (0 a 100); vacío -> null (usa el de la categoría) */
+    function bod_porcentaje($campo){
+        $v = str_replace(array("%", " ", ","), array("", "", "."), (string)($_POST[$campo] ?? ""));
+        if ($v === ""){ return null; }
+        if (!is_numeric($v) || (float)$v < 0 || (float)$v > 100){ bod_error("El porcentaje debe estar entre 0 y 100."); }
+        return round((float)$v, 2);
+    }
     function bod_fecha($campo){
         $v = (string)($_POST[$campo] ?? "");
         if ($v === ""){ return null; }
@@ -215,6 +222,12 @@
                 "act_codigo"      => strtoupper(bod_texto("act_codigo", 30)),
                 "art_id"          => bod_entero("art_id") ?: null,
                 "act_descrip"     => bod_texto("act_descrip", 200),
+                "catart_id"       => bod_entero("catart_id") ?: null,
+                "act_tipo"        => bod_texto("act_tipo", 80) ?: null,
+                "act_marca"       => bod_texto("act_marca", 80) ?: null,
+                "act_modelo"      => bod_texto("act_modelo", 80) ?: null,
+                "act_depreciacion"=> bod_porcentaje("act_depreciacion"),
+                "act_amortizable" => empty($_POST["act_no_amortizable"]) ? 1 : 0,
                 "act_serie"       => bod_texto("act_serie", 80) ?: null,
                 "act_valor"       => bod_dinero("act_valor"),
                 "usu_resp"        => bod_entero("usu_resp") ?: null,
@@ -226,7 +239,8 @@
                 "fech_compra"     => bod_fecha("fech_compra"),
             );
             if ($d["act_descrip"] === ""){ bod_error("Describe el activo (ej. Laptop Dell Latitude 5430)."); }
-            if ($d["sede_id"] === null){ bod_error("Elige la sede donde está."); }
+            if ($d["sede_id"] === null){ bod_error("Elige la agencia o sede donde está."); }
+            if ($d["catart_id"] !== null && !$bodega->categoria_existe($d["catart_id"])){ bod_error("La categoría no es válida."); }
             try {
                 if ($id > 0){
                     if ($bodega->activo($id) === null){ bod_error("El activo no existe."); }
@@ -241,6 +255,41 @@
                 throw $e;
             }
             bod_ok(array("act_id" => $id));
+            break;
+
+        /* Mantenimientos de un activo: verlos y registrarlos */
+        case "mantenimientos":
+            if (!bod_ver_todos_activos() && !$bodega->mis_bodegas($yo, false)){ auth_denegar(403, "ajax"); }
+            $act = $bodega->activo(bod_entero("act_id"));
+            if ($act === null){ bod_error("El activo no existe."); }
+            echo json_encode(array("mantenimientos" => $bodega->mantenimientos($act["act_id"])));
+            break;
+
+        case "mantenimiento_guardar":
+            if (!bod_ver_todos_activos() && !$bodega->mis_bodegas($yo, false)){ auth_denegar(403, "ajax"); }
+            $act = $bodega->activo(bod_entero("act_id"));
+            if ($act === null){ bod_error("El activo no existe."); }
+            $tipo = (string)($_POST["tipo"] ?? "");
+            $d = array("fecha" => bod_fecha("fecha"), "tipo" => in_array($tipo, array("preventivo", "correctivo", "mejora"), true) ? $tipo : "preventivo",
+                       "descrip" => bod_texto("descrip", 500), "costo" => bod_dinero("costo"), "proveedor" => bod_texto("proveedor", 150) ?: null);
+            if ($d["fecha"] === null){ bod_error("Indica la fecha del mantenimiento."); }
+            if ($d["descrip"] === ""){ bod_error("Describe qué se hizo."); }
+            $bodega->agregar_mantenimiento($act["act_id"], $d);
+            bitacora("activo_mantenimiento", "activo", $act["act_id"], $act["act_codigo"]." · ".$d["tipo"]." · ".mb_substr($d["descrip"], 0, 100));
+            bod_ok();
+            break;
+
+        /* Porcentajes de depreciación por categoría (solo administrador) */
+        case "depreciacion_guardar":
+            if (!es_admin()){ auth_denegar(403, "ajax", "Solo el administrador cambia los porcentajes."); }
+            $cambios = 0;
+            foreach ((array)($_POST["pct"] ?? array()) as $cat => $v){
+                $v = str_replace(array("%", " ", ","), array("", "", "."), (string)$v);
+                if ($v !== "" && (!is_numeric($v) || (float)$v < 0 || (float)$v > 100)){ bod_error("Cada porcentaje debe estar entre 0 y 100."); }
+                $cambios += $bodega->guardar_depreciacion((int)$cat, $v === "" ? null : round((float)$v, 2));
+            }
+            if ($cambios){ bitacora("config_depreciacion", "config", null, $cambios." categoría(s)"); }
+            bod_ok(array("categorias" => $bodega->categorias()));
             break;
 
         /* Baja o donación con acta */

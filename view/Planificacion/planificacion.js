@@ -166,7 +166,7 @@ function pintarPlanes() {
     if (!bloques.length) { $planes.append($('<p class="cp-vacio">').text('No hay periodos en ese rango.')); return; }
     bloques.forEach(function (b) { $planes.append(tarjetaPlan(b)); });
     $planes.find('input[type="date"]').each(function () { Copeba.calendario(this); });
-    $planes.find('input[type="time"]').each(function () { Copeba.hora(this); });
+    $planes.find('input[type="time"]').each(function () { Copeba.selectorHora(this); });
 }
 
 function tarjetaPlan(b) {
@@ -311,7 +311,7 @@ function editarEnLinea($li, a) {
         $('<button type="submit" class="cp-btn cp-btn-primario">').text('Guardar'));
     $li.empty().append($form);
     Copeba.calendario($dia[0]);
-    Copeba.hora($hora[0]);
+    Copeba.selectorHora($hora[0]);
     $texto.trigger('focus');
     $form.on('submit', function (e) {
         e.preventDefault();

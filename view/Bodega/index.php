@@ -23,6 +23,7 @@
                     <select class="cp-control cp-selector-bodega" id="bodega" aria-label="Bodega"></select>
                     <button type="button" class="cp-btn cp-btn-borde" id="btn_articulo"><?php echo icono("mas", 16, 2); ?> Nuevo artículo</button>
                     <button type="button" class="cp-btn cp-btn-borde" id="btn_activo"><?php echo icono("monitor", 16, 2); ?> Nuevo activo</button>
+                    <?php if (es_admin()): ?><button type="button" class="cp-btn cp-btn-borde" id="btn_depreciacion">% Depreciación</button><?php endif; ?>
                 </div>
             </header>
 
@@ -137,37 +138,97 @@
     <!-- Activo: alta y edición -->
     <dialog class="cp-dialogo cp-dialogo-ancho" id="dlg_activo" aria-labelledby="dlg_activo_t">
         <form id="form_activo" method="dialog" novalidate>
-            <header><h2 id="dlg_activo_t">Nuevo activo</h2><p>Equipos, mobiliario y todo lo de Q500 o más por unidad.</p></header>
+            <header><h2 id="dlg_activo_t">Nuevo activo</h2><p>Equipos, mobiliario y todo lo de Q500 o más por unidad. Los mantenimientos se registran aparte.</p></header>
             <div class="cp-dialogo-cuerpo">
                 <input type="hidden" name="act_id" id="act_id">
+                <h3 class="cp-form-seccion">Qué es</h3>
                 <div class="cp-campos-2">
-                    <div class="cp-campo"><label for="act_descrip">Descripción</label><input type="text" class="cp-control" id="act_descrip" name="act_descrip" maxlength="200" required placeholder="Ej. Laptop Dell Latitude 5430"></div>
-                    <div class="cp-campo"><label for="act_codigo">Número de inventario</label><input type="text" class="cp-control" id="act_codigo" name="act_codigo" maxlength="30" placeholder="Vacío = se numera solo (INV-0001)"></div>
+                    <div class="cp-campo"><label for="act_cat">Categoría</label><select class="cp-control" id="act_cat" name="catart_id" required></select></div>
+                    <div class="cp-campo"><label for="act_tipo">Tipo de activo</label><input type="text" class="cp-control" id="act_tipo" name="act_tipo" maxlength="80" list="tipos_activo" placeholder="Ej. Impresora, Laptop, Escritorio"></div>
                 </div>
-                <div class="cp-campos-2">
+                <div class="cp-campos-3">
+                    <div class="cp-campo"><label for="act_marca">Marca</label><input type="text" class="cp-control" id="act_marca" name="act_marca" maxlength="80" placeholder="Ej. Epson"></div>
+                    <div class="cp-campo"><label for="act_modelo">Modelo</label><input type="text" class="cp-control" id="act_modelo" name="act_modelo" maxlength="80" placeholder="Ej. L3250"></div>
                     <div class="cp-campo"><label for="act_serie">Número de serie</label><input type="text" class="cp-control" id="act_serie" name="act_serie" maxlength="80"></div>
-                    <div class="cp-campo"><label for="act_valor">Valor (Q)</label><input type="text" class="cp-control" id="act_valor" name="act_valor" inputmode="decimal"></div>
                 </div>
                 <div class="cp-campos-2">
-                    <div class="cp-campo"><label for="act_resp">Responsable</label><select class="cp-control" id="act_resp" name="usu_resp"></select></div>
+                    <div class="cp-campo"><label for="act_descrip">Descripción</label><input type="text" class="cp-control" id="act_descrip" name="act_descrip" maxlength="200" required placeholder="Se arma sola con tipo, marca y modelo"></div>
+                    <div class="cp-campo"><label for="act_codigo">Número de activo (inventario)</label><input type="text" class="cp-control" id="act_codigo" name="act_codigo" maxlength="30" placeholder="Vacío = se numera solo (INV-0001)"></div>
+                </div>
+
+                <h3 class="cp-form-seccion">Dónde está y a nombre de quién</h3>
+                <div class="cp-campos-2">
+                    <div class="cp-campo"><label for="act_sede">Agencia o sede</label><select class="cp-control" id="act_sede" name="sede_id" required></select></div>
+                    <div class="cp-campo"><label for="act_area">Área donde va a estar</label><select class="cp-control" id="act_area" name="area_id"></select></div>
+                </div>
+                <div class="cp-campos-2">
+                    <div class="cp-campo"><label for="act_resp">Responsable (a nombre de)</label><select class="cp-control" id="act_resp" name="usu_resp"></select></div>
                     <div class="cp-campo"><label for="act_estado">Estado</label>
                         <select class="cp-control" id="act_estado" name="act_estado">
                             <option value="en_uso">En uso</option><option value="bodega">En bodega</option><option value="reparacion">En reparación</option>
                         </select></div>
                 </div>
-                <div class="cp-campos-2">
-                    <div class="cp-campo"><label for="act_sede">Sede</label><select class="cp-control" id="act_sede" name="sede_id" required></select></div>
-                    <div class="cp-campo"><label for="act_area">Área</label><select class="cp-control" id="act_area" name="area_id"></select></div>
+
+                <h3 class="cp-form-seccion">Compra y depreciación</h3>
+                <div class="cp-campos-3">
+                    <div class="cp-campo"><label for="act_fecha">Fecha de compra</label><input type="date" id="act_fecha" name="fech_compra"></div>
+                    <div class="cp-campo"><label for="act_valor">Costo (Q)</label><input type="text" class="cp-control" id="act_valor" name="act_valor" inputmode="decimal"></div>
+                    <div class="cp-campo"><label for="act_dep">% anual</label><input type="text" class="cp-control" id="act_dep" name="act_depreciacion" inputmode="decimal" placeholder="El de la categoría"></div>
                 </div>
-                <div class="cp-campos-2">
-                    <div class="cp-campo"><label for="act_equipo">Nombre del equipo en la red</label><input type="text" class="cp-control" id="act_equipo" name="act_equipo" maxlength="40" placeholder="Ej. PC-CONTA-04"></div>
-                    <div class="cp-campo"><label for="act_rustdesk">ID de RustDesk</label><input type="text" class="cp-control" id="act_rustdesk" name="act_rustdesk_id" maxlength="20" inputmode="numeric" placeholder="Para la asistencia remota"></div>
-                </div>
-                <div class="cp-campo cp-campo-corto"><label for="act_fecha">Fecha de compra</label><input type="date" id="act_fecha" name="fech_compra"></div>
+                <label class="cp-check-linea"><input type="checkbox" name="act_no_amortizable" id="act_no_amort" value="1"> No se deprecia (terrenos, obras de arte…)</label>
+                <div class="cp-dep-caja" id="act_dep_caja" aria-live="polite"></div>
+
+                <details class="cp-form-mas">
+                    <summary>Equipo de cómputo: red y asistencia remota</summary>
+                    <div class="cp-campos-2">
+                        <div class="cp-campo"><label for="act_equipo">Nombre del equipo en la red</label><input type="text" class="cp-control" id="act_equipo" name="act_equipo" maxlength="40" placeholder="Ej. PC-CONTA-04"></div>
+                        <div class="cp-campo"><label for="act_rustdesk">ID de RustDesk</label><input type="text" class="cp-control" id="act_rustdesk" name="act_rustdesk_id" maxlength="20" inputmode="numeric" placeholder="Para la asistencia remota"></div>
+                    </div>
+                </details>
             </div>
             <footer>
                 <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>
                 <button type="submit" class="cp-btn cp-btn-primario">Guardar activo</button>
+            </footer>
+        </form>
+    </dialog>
+
+    <datalist id="tipos_activo"><option value="Laptop"><option value="Computadora de escritorio"><option value="Monitor"><option value="Impresora"><option value="Multifuncional"><option value="UPS"><option value="Router"><option value="Switch"><option value="Teléfono"><option value="Escritorio"><option value="Silla"><option value="Archivo"><option value="Aire acondicionado"><option value="Vehículo"><option value="Motocicleta"></datalist>
+
+    <!-- Mantenimientos de un activo -->
+    <dialog class="cp-dialogo cp-dialogo-ancho" id="dlg_mant" aria-labelledby="dlg_mant_t">
+        <form id="form_mant" method="dialog" novalidate>
+            <header><h2 id="dlg_mant_t">Mantenimientos</h2><p id="mant_activo"></p></header>
+            <div class="cp-dialogo-cuerpo">
+                <input type="hidden" name="act_id" id="mant_act_id">
+                <ul class="cp-pasos-hist" id="mant_lista"></ul>
+                <h3 class="cp-form-seccion">Registrar mantenimiento</h3>
+                <div class="cp-campos-3">
+                    <div class="cp-campo"><label for="mant_fecha">Fecha</label><input type="date" id="mant_fecha" name="fecha"></div>
+                    <div class="cp-campo"><label for="mant_tipo">Tipo</label><select class="cp-control" id="mant_tipo" name="tipo"><option value="preventivo">Preventivo</option><option value="correctivo">Correctivo (reparación)</option><option value="mejora">Mejora (ej. más memoria)</option></select></div>
+                    <div class="cp-campo"><label for="mant_costo">Costo (Q, opcional)</label><input type="text" class="cp-control" id="mant_costo" name="costo" inputmode="decimal"></div>
+                </div>
+                <div class="cp-campos-2">
+                    <div class="cp-campo"><label for="mant_descrip">Qué se hizo</label><input type="text" class="cp-control" id="mant_descrip" name="descrip" maxlength="500" placeholder="Ej. Limpieza interna y cambio de pasta térmica"></div>
+                    <div class="cp-campo"><label for="mant_prov">Quién lo hizo (opcional)</label><input type="text" class="cp-control" id="mant_prov" name="proveedor" maxlength="150" placeholder="Informática o proveedor"></div>
+                </div>
+            </div>
+            <footer>
+                <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cerrar</button>
+                <button type="submit" class="cp-btn cp-btn-primario">Registrar</button>
+            </footer>
+        </form>
+    </dialog>
+
+    <!-- Porcentajes de depreciación (administrador) -->
+    <dialog class="cp-dialogo" id="dlg_dep" aria-labelledby="dlg_dep_t">
+        <form id="form_dep" method="dialog" novalidate>
+            <header><h2 id="dlg_dep_t">Depreciación por categoría</h2><p>Porcentaje anual en línea recta. Vacío = no se deprecia. Cada activo puede tener el suyo.</p></header>
+            <div class="cp-dialogo-cuerpo"><div class="cp-dep-tabla" id="dep_tabla"></div>
+                <p class="cp-suave" style="font-size:12.5px">Referencia de la ley del ISR en Guatemala: cómputo 33.33 %, vehículos y mobiliario 20 %, herramientas 25 %, edificios 5 %. Confírmalo con Contabilidad.</p></div>
+            <footer>
+                <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>
+                <button type="submit" class="cp-btn cp-btn-primario">Guardar</button>
             </footer>
         </form>
     </dialog>
@@ -186,7 +247,7 @@
                 <div class="cp-campo" id="campo_destino"><label for="baja_destino">Institución o escuela beneficiaria</label><input type="text" class="cp-control" id="baja_destino" name="destino" maxlength="200" placeholder="Ej. Escuela Rural Mixta El Progreso"></div>
                 <div class="cp-campo"><label for="baja_motivo">Motivo</label><textarea class="cp-control" id="baja_motivo" name="motivo" maxlength="500" rows="3" placeholder="Ej. Equipo funcional reemplazado"></textarea></div>
                 <div class="cp-campo"><label for="baja_acta">Número de acta</label><input type="text" class="cp-control" id="baja_acta" name="acta" maxlength="40" required></div>
-                <div class="cp-campo"><label for="baja_archivo">Acta firmada (PDF o foto, opcional, máx. 5 MB)</label><input type="file" class="cp-control" id="baja_archivo" name="acta_archivo" accept="application/pdf,image/jpeg,image/png,image/webp"></div>
+                <div class="cp-campo"><span class="cp-etiqueta">Acta firmada (opcional)</span><input type="file" id="baja_archivo" name="acta_archivo" accept="application/pdf,image/jpeg,image/png,image/webp" data-cp-archivo data-texto="Sube el acta firmada"></div>
             </div>
             <footer>
                 <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>

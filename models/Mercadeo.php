@@ -1,19 +1,27 @@
 <?php
-/* Área de Mercadeo: equipo para eventos (bocinas, carrileras, toldos) y solicitudes.
-   El equipo vive en Bodega: una bodega de Mercadeo en la sede central y una categoría
-   prestable por tipo. El inventario, los préstamos y las devoluciones son los de Bodega
-   (models/Bodega.php); aquí solo se filtra por tipo y se manejan las solicitudes.
-   Solicitudes:
+/* Área de Mercadeo: equipo para eventos y solicitudes.
+   - Equipo: artículos de la categoría "Utilería" en la bodega de Mercadeo. Las pantallas
+     Bocinas / Carrileras / Toldos muestran los que empiezan con esa palabra. Inventario,
+     préstamos y devoluciones son los de Bodega (models/Bodega.php).
+   - Solicitudes:
      - actividad: la pide una institución, persona o grupo de fuera; la registra la agencia
-       con la carta en PDF. Necesita tres vistos buenos: Jefe de Agencia, Gerencia y Mercadeo.
+       con la carta en PDF. Crea su evento (tm_evento) y reserva el equipo en td_evento_recurso
+       (tablas de 2026-12-11_mercadeo_eventos.sql). Necesita tres vistos buenos:
+       Jefe de Agencia, Gerencia y Mercadeo.
      - trabajo: pedido interno a Mercadeo (diseño, publicidad).
    Migración: instalar/migraciones/2026-12-11_mercadeo.sql */
 require_once(__DIR__."/Bodega.php");
 
 class Mercadeo extends Conectar {
 
-    /* Tipo de equipo (carpeta de la pantalla en minúsculas) => categoría de artículos */
-    const TIPOS = array("bocinas" => "Bocinas", "carrileras" => "Carrileras", "toldos" => "Toldos");
+    /* Categoría del equipo que se presta */
+    const CATEGORIA = "Utilería";
+    /* Tipo de equipo (carpeta de la pantalla) => [título, palabra con que empieza el nombre] */
+    const TIPOS = array("bocinas" => array("Bocinas", "Bocina"), "carrileras" => array("Carrileras", "Carrilera"), "toldos" => array("Toldos", "Toldo"));
+    /* Estado del evento según el de la solicitud */
+    const ESTADO_EVENTO = array("pendiente" => "planificado", "revision" => "planificado", "confirmada" => "confirmado",
+                                "reprogramada" => "confirmado", "entregada" => "en_curso", "completada" => "realizado",
+                                "rechazada" => "cancelado", "cancelada" => "cancelado");
 
     const TIPOS_SOLICITUD = array("actividad", "trabajo");
     /* Apoyos que puede pedir una actividad */
@@ -55,27 +63,38 @@ class Mercadeo extends Conectar {
                             WHERE a.area_nom = ? AND b.est = 1 ORDER BY b.bod_id LIMIT 1", array(AREA_MERCADEO));
     }
 
-    /* Categorías de los tres tipos: catart_nom => catart_id */
-    public function categorias(){
-        $nombres = array_values(self::TIPOS);
-        $r = array();
-        foreach ($this->todos("SELECT catart_id, catart_nom FROM tm_categoria_articulo
-                               WHERE est = 1 AND catart_nom IN (".self::marcas($nombres).")", $nombres) as $c){
-            $r[$c["catart_nom"]] = (int)$c["catart_id"];
-        }
-        return $r;
+    /* catart_id de Utilería, o null */
+    public function categoria(){
+        $f = $this->fila("SELECT catart_id FROM tm_categoria_articulo WHERE catart_nom = ? AND est = 1", array(self::CATEGORIA));
+        return $f ? (int)$f["catart_id"] : null;
     }
 
-    /* Artículos de los tres tipos con lo disponible en la bodega de Mercadeo (para pedir y para elegir) */
+    /* Tipo (bocinas, carrileras, toldos) según el nombre del artículo, o null si es otra utilería */
+    public static function tipo_de($art_nom){
+        $n = mb_strtolower(trim((string)$art_nom));
+        foreach (self::TIPOS as $tipo => $t){
+            if (strpos($n, mb_strtolower($t[1])) === 0){ return $tipo; }
+        }
+        return null;
+    }
+    /* Grupo para mostrar: "Bocinas", "Carrileras", "Toldos" u "Otra utilería" */
+    public static function grupo_de($art_nom){
+        $t = self::tipo_de($art_nom);
+        return $t ? self::TIPOS[$t][0] : "Otra utilería";
+    }
+
+    /* Utilería con lo disponible en la bodega de Mercadeo (para pedir y para elegir) */
     public function articulos($bod_id){
-        $nombres = array_values(self::TIPOS);
-        return $this->todos("
-            SELECT a.art_id, a.art_nom, a.art_unidad, c.catart_id, c.catart_nom, COALESCE(x.exi_cantidad, 0) AS disponible
+        $r = $this->todos("
+            SELECT a.art_id, a.art_nom, a.art_unidad, c.catart_id, COALESCE(x.exi_cantidad, 0) AS disponible
             FROM tm_articulo a
             INNER JOIN tm_categoria_articulo c ON c.catart_id = a.catart_id
             LEFT JOIN td_existencia x ON x.art_id = a.art_id AND x.bod_id = ?
-            WHERE a.est = 1 AND c.est = 1 AND c.catart_nom IN (".self::marcas($nombres).")
-            ORDER BY c.catart_nom, a.art_nom", array_merge(array((int)$bod_id), $nombres));
+            WHERE a.est = 1 AND c.est = 1 AND c.catart_nom = ?
+            ORDER BY a.art_nom", array((int)$bod_id, self::CATEGORIA));
+        foreach ($r as &$a){ $a["grupo"] = self::grupo_de($a["art_nom"]); }
+        unset($a);
+        return $r;
     }
 
     /* ---------- Quién gestiona y quién confirma ---------- */
@@ -129,10 +148,11 @@ class Mercadeo extends Conectar {
                              ORDER BY sede_codigo IS NULL, sede_codigo, sede_id");
     }
 
+
     /* ---------- Solicitudes ---------- */
 
     const SQL_SOLICITUD = "
-        SELECT s.smer_id, s.smer_tipo, s.usu_id, s.sede_id, s.smer_solicitante, s.smer_contacto, s.smer_telefono,
+        SELECT s.smer_id, s.smer_tipo, s.eve_id, s.usu_id, s.sede_id, s.smer_solicitante, s.smer_contacto, s.smer_telefono,
                s.smer_titulo, s.smer_apoyos, s.smer_descrip, s.smer_lugar,
                s.fech_requerida, TIME_FORMAT(s.hora_entrega, '%H:%i') AS hora_entrega,
                s.fech_evento, TIME_FORMAT(s.hora_evento, '%H:%i') AS hora_evento, s.fech_devolver,
@@ -146,9 +166,9 @@ class Mercadeo extends Conectar {
                TRIM(CONCAT(COALESCE(vm.usu_nom, ''), ' ', COALESCE(vm.usu_ape, ''))) AS vb_mercadeo,
                ar.arch_nombre,
                (s.smer_estado = 'entregada' AND s.fech_devolver IS NOT NULL AND s.fech_devolver < CURDATE()) AS atrasada,
-               (SELECT GROUP_CONCAT(CONCAT(e.smeq_cantidad, ' × ', a.art_nom) ORDER BY e.smeq_id SEPARATOR ', ')
-                  FROM td_solicitud_mercadeo_equipo e INNER JOIN tm_articulo a ON a.art_id = e.art_id
-                 WHERE e.smer_id = s.smer_id) AS equipo,
+               (SELECT GROUP_CONCAT(CONCAT(r.evr_cantidad, ' × ', a.art_nom) ORDER BY r.evr_id SEPARATOR ', ')
+                  FROM td_evento_recurso r INNER JOIN tm_articulo a ON a.art_id = r.art_id
+                 WHERE r.eve_id = s.eve_id AND r.evr_estado <> 'cancelado') AS equipo,
                (SELECT GROUP_CONCAT(p.usu_usuario ORDER BY p.usu_usuario SEPARATOR ', ')
                   FROM td_solicitud_mercadeo_persona sp INNER JOIN tm_usuario p ON p.usu_id = sp.usu_id
                  WHERE sp.smer_id = s.smer_id) AS personas
@@ -178,16 +198,41 @@ class Mercadeo extends Conectar {
         return $this->fila(self::SQL_SOLICITUD." WHERE s.smer_id = ? AND s.est = 1", array((int)$smer_id));
     }
 
-    /* Equipo pedido, con su préstamo si ya se entregó */
-    public function equipo_de($smer_id){
-        return $this->todos("
-            SELECT e.smeq_id, e.art_id, e.smeq_cantidad, e.pres_id, a.art_nom, a.art_unidad, c.catart_nom,
+    /* Equipo reservado para la actividad (en su evento), con su préstamo si ya se entregó */
+    public function equipo_de(array $s){
+        if (empty($s["eve_id"])){ return array(); }
+        $r = $this->todos("
+            SELECT r.evr_id, r.art_id, r.evr_cantidad AS cantidad, r.evr_estado, r.pres_id, a.art_nom, a.art_unidad,
                    p.fech_salida, p.fech_devuelto, p.pres_estado_vuelta
-            FROM td_solicitud_mercadeo_equipo e
-            INNER JOIN tm_articulo a ON a.art_id = e.art_id
-            INNER JOIN tm_categoria_articulo c ON c.catart_id = a.catart_id
-            LEFT JOIN td_prestamo p ON p.pres_id = e.pres_id
-            WHERE e.smer_id = ? ORDER BY e.smeq_id", array((int)$smer_id));
+            FROM td_evento_recurso r
+            INNER JOIN tm_articulo a ON a.art_id = r.art_id
+            LEFT JOIN td_prestamo p ON p.pres_id = r.pres_id
+            WHERE r.eve_id = ? AND r.evr_estado <> 'cancelado' ORDER BY r.evr_id", array((int)$s["eve_id"]));
+        foreach ($r as &$x){ $x["grupo"] = self::grupo_de($x["art_nom"]); }
+        unset($x);
+        return $r;
+    }
+
+    /* Choques: el mismo equipo reservado o prestado en OTROS eventos en fechas que se cruzan.
+       Por renglón: lo pedido, lo comprometido en otros eventos y cuánto hay en total en la bodega
+       (en existencia + prestado). Solo devuelve los renglones que se cruzan con algo. */
+    public function choques(array $s){
+        if (empty($s["eve_id"])){ return array(); }
+        return $this->todos("
+            SELECT r.evr_id, r.art_id, a.art_nom, r.evr_cantidad,
+                   SUM(o.evr_cantidad) AS otros,
+                   GROUP_CONCAT(DISTINCT e.eve_nombre ORDER BY e.eve_nombre SEPARATOR ', ') AS eventos,
+                   (SELECT COALESCE(SUM(x.exi_cantidad), 0) FROM td_existencia x WHERE x.art_id = r.art_id AND x.bod_id = r.bod_id)
+                 + (SELECT COALESCE(SUM(p.pres_cantidad), 0) FROM td_prestamo p WHERE p.art_id = r.art_id AND p.bod_id = r.bod_id AND p.fech_devuelto IS NULL) AS total
+            FROM td_evento_recurso r
+            INNER JOIN td_evento_recurso o ON o.art_id = r.art_id AND o.eve_id <> r.eve_id
+                   AND o.evr_estado IN ('reservado', 'entregado')
+                   AND o.fech_salida < r.fech_devolver AND o.fech_devolver > r.fech_salida
+            INNER JOIN tm_evento e ON e.eve_id = o.eve_id AND e.est = 1
+            INNER JOIN tm_articulo a ON a.art_id = r.art_id
+            WHERE r.eve_id = ? AND r.evr_estado = 'reservado'
+            GROUP BY r.evr_id, r.art_id, r.bod_id, a.art_nom, r.evr_cantidad
+            ORDER BY r.evr_id", array((int)$s["eve_id"]));
     }
 
     /* Personal que va (presencia), con su código de usuario */
@@ -216,23 +261,47 @@ class Mercadeo extends Conectar {
         return $f ? (int)$f["smer_id"] : null;
     }
 
-    /* Alta con su equipo, su personal y la primera línea del historial, todo o nada.
-       $renglones: [art_id => cantidad]; $personas: [usu_id] */
-    public function crear(array $d, array $renglones, array $personas){
+    /* Fechas del evento y de las reservas a partir de las de la solicitud ("AAAA-MM-DD HH:MM:SS") */
+    private static function fechas_evento(array $d){
+        $hora = function ($h, $porDefecto){ return ($h ?: $porDefecto).(strlen((string)($h ?: $porDefecto)) === 5 ? ":00" : ""); };
+        return array(
+            "inicio"  => $d["fech_evento"]." ".$hora($d["hora_evento"], "08:00"),
+            "fin"     => $d["fech_evento"]." 23:59:59",
+            "salida"  => ($d["fech_requerida"] ?: $d["fech_evento"])." ".$hora($d["hora_entrega"], "08:00"),
+            "vuelve"  => ($d["fech_devolver"] ?: $d["fech_evento"])." 23:59:59",
+        );
+    }
+
+    /* Alta, todo o nada. Una actividad crea su evento (tm_evento) y reserva el equipo en td_evento_recurso.
+       $renglones: [art_id => cantidad]; $personas: [usu_id]; $bod_id: bodega de Mercadeo (si hay equipo) */
+    public function crear(array $d, array $renglones, array $personas, $bod_id = null){
         $pdo = $this->Conexion();
         $pdo->beginTransaction();
         try {
+            $eve_id = null;
+            if ($d["tipo"] === "actividad"){
+                $f = self::fechas_evento(array("fech_evento" => $d["evento"], "hora_evento" => $d["hora_evento"],
+                                               "fech_requerida" => $d["requerida"], "hora_entrega" => $d["hora_entrega"], "fech_devolver" => $d["devolver"]));
+                $pdo->prepare("INSERT INTO tm_evento (eve_nombre, eve_tipo, eve_descrip, area_id, sede_id, eve_lugar, fech_inicio, fech_fin, eve_estado, usu_crea)
+                               SELECT ?, 'solicitud externa', ?, (SELECT area_id FROM tm_area WHERE area_nom = ? LIMIT 1), ?, ?, ?, ?, 'planificado', ?")
+                    ->execute(array(mb_substr($d["titulo"]." · ".$d["solicitante"], 0, 150), $d["descrip"], AREA_MERCADEO,
+                                    $d["sede_id"], $d["lugar"], $f["inicio"], $f["fin"], (int)$d["usu_id"]));
+                $eve_id = (int)$pdo->lastInsertId();
+                $res = $pdo->prepare("INSERT INTO td_evento_recurso (eve_id, bod_id, art_id, evr_cantidad, fech_salida, fech_devolver, usu_crea)
+                                      VALUES (?, ?, ?, ?, ?, ?, ?)");
+                foreach ($renglones as $art_id => $cantidad){
+                    $res->execute(array($eve_id, (int)$bod_id, (int)$art_id, (int)$cantidad, $f["salida"], $f["vuelve"], (int)$d["usu_id"]));
+                }
+            }
             $pdo->prepare("INSERT INTO tm_solicitud_mercadeo
-                    (smer_tipo, usu_id, sede_id, smer_solicitante, smer_contacto, smer_telefono, smer_titulo, smer_apoyos,
+                    (smer_tipo, eve_id, usu_id, sede_id, smer_solicitante, smer_contacto, smer_telefono, smer_titulo, smer_apoyos,
                      smer_descrip, smer_lugar, fech_requerida, hora_entrega, fech_evento, hora_evento, fech_devolver,
                      smer_observacion, arch_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-                ->execute(array($d["tipo"], (int)$d["usu_id"], $d["sede_id"], $d["solicitante"], $d["contacto"], $d["telefono"],
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute(array($d["tipo"], $eve_id, (int)$d["usu_id"], $d["sede_id"], $d["solicitante"], $d["contacto"], $d["telefono"],
                                 $d["titulo"], $d["apoyos"], $d["descrip"], $d["lugar"], $d["requerida"], $d["hora_entrega"],
                                 $d["evento"], $d["hora_evento"], $d["devolver"], $d["observacion"], $d["arch_id"]));
             $id = (int)$pdo->lastInsertId();
-            $alta = $pdo->prepare("INSERT INTO td_solicitud_mercadeo_equipo (smer_id, art_id, smeq_cantidad) VALUES (?, ?, ?)");
-            foreach ($renglones as $art_id => $cantidad){ $alta->execute(array($id, (int)$art_id, (int)$cantidad)); }
             $per = $pdo->prepare("INSERT INTO td_solicitud_mercadeo_persona (smer_id, usu_id) VALUES (?, ?)");
             foreach ($personas as $usu){ $per->execute(array($id, (int)$usu)); }
             $pdo->prepare("INSERT INTO td_solicitud_mercadeo_seguimiento (smer_id, usu_id, smseg_tipo, smseg_estado, smseg_texto)
@@ -246,6 +315,24 @@ class Mercadeo extends Conectar {
         $this->ejecutar("INSERT INTO td_solicitud_mercadeo_seguimiento (smer_id, usu_id, smseg_tipo, smseg_estado, smseg_texto)
                          VALUES (?, ?, ?, ?, ?)", array((int)$smer_id, (int)$usu_id, $tipo, $estado,
                          $texto === null ? null : mb_substr((string)$texto, 0, 1000)));
+    }
+
+    /* Lleva al evento lo que cambió en la solicitud: estado, fechas y lugar; las reservas aún no
+       entregadas siguen las fechas nuevas, y se cancelan si la solicitud se rechaza o cancela. */
+    private function sincronizar_evento($smer_id){
+        $s = $this->fila("SELECT eve_id, smer_estado, smer_lugar, fech_requerida, TIME_FORMAT(hora_entrega, '%H:%i') AS hora_entrega,
+                                 fech_evento, TIME_FORMAT(hora_evento, '%H:%i') AS hora_evento, fech_devolver
+                          FROM tm_solicitud_mercadeo WHERE smer_id = ?", array((int)$smer_id));
+        if (!$s || empty($s["eve_id"]) || !isset(self::ESTADO_EVENTO[$s["smer_estado"]])){ return; }
+        $f = self::fechas_evento($s);
+        $this->ejecutar("UPDATE tm_evento SET eve_estado = ?, fech_inicio = ?, fech_fin = ?, eve_lugar = ?, fech_modi = NOW() WHERE eve_id = ?",
+                        array(self::ESTADO_EVENTO[$s["smer_estado"]], $f["inicio"], $f["fin"], $s["smer_lugar"], (int)$s["eve_id"]));
+        if (in_array($s["smer_estado"], array("rechazada", "cancelada"), true)){
+            $this->ejecutar("UPDATE td_evento_recurso SET evr_estado = 'cancelado' WHERE eve_id = ? AND evr_estado = 'reservado'", array((int)$s["eve_id"]));
+        } else {
+            $this->ejecutar("UPDATE td_evento_recurso SET fech_salida = ?, fech_devolver = ? WHERE eve_id = ? AND evr_estado = 'reservado'",
+                            array($f["salida"], $f["vuelve"], (int)$s["eve_id"]));
+        }
     }
 
     /* Cambia el estado solo si sigue en uno de $desde (dos clics o dos personas a la vez no lo repiten)
@@ -263,7 +350,10 @@ class Mercadeo extends Conectar {
         $p[] = (int)$smer_id;
         $n = $this->ejecutar("UPDATE tm_solicitud_mercadeo SET ".$set." WHERE smer_id = ? AND est = 1
                               AND smer_estado IN (".self::marcas($desde).")", array_merge($p, array_values($desde)));
-        if ($n > 0){ $this->anotar($smer_id, $usu_id, "estado", $hacia, $obs); }
+        if ($n > 0){
+            $this->anotar($smer_id, $usu_id, "estado", $hacia, $obs);
+            $this->sincronizar_evento($smer_id);
+        }
         return $n > 0;
     }
 
@@ -286,6 +376,7 @@ class Mercadeo extends Conectar {
         $s = $this->fila("SELECT smer_estado FROM tm_solicitud_mercadeo WHERE smer_id = ?", array((int)$smer_id));
         $texto = "Visto bueno de ".self::VISTOS[$quien].($nota ? ": ".$nota : "");
         $this->anotar($smer_id, $usu_id, "visto", $s["smer_estado"], $texto);
+        if ($s["smer_estado"] === "confirmada"){ $this->sincronizar_evento($smer_id); }
         return $s["smer_estado"];
     }
 
@@ -301,24 +392,36 @@ class Mercadeo extends Conectar {
         return true;
     }
 
-    /* Anota el préstamo de cada renglón al entregar. $pares: [smeq_id => pres_id] */
+    /* Al entregar: cada reserva queda "entregado" con su préstamo. $pares: [evr_id => pres_id] */
     public function anotar_prestamos(array $pares){
-        $s = $this->Conexion()->prepare("UPDATE td_solicitud_mercadeo_equipo SET pres_id = ? WHERE smeq_id = ?");
-        foreach ($pares as $smeq_id => $pres_id){ $s->execute(array((int)$pres_id, (int)$smeq_id)); }
+        $s = $this->Conexion()->prepare("UPDATE td_evento_recurso SET pres_id = ?, evr_estado = 'entregado' WHERE evr_id = ?");
+        foreach ($pares as $evr_id => $pres_id){ $s->execute(array((int)$pres_id, (int)$evr_id)); }
     }
 
     /* Préstamos de la solicitud que aún no vuelven */
     public function prestamos_abiertos($smer_id){
         return $this->todos("
-            SELECT p.* FROM td_solicitud_mercadeo_equipo e INNER JOIN td_prestamo p ON p.pres_id = e.pres_id
-            WHERE e.smer_id = ? AND p.fech_devuelto IS NULL", array((int)$smer_id));
+            SELECT p.* FROM tm_solicitud_mercadeo s
+            INNER JOIN td_evento_recurso r ON r.eve_id = s.eve_id
+            INNER JOIN td_prestamo p ON p.pres_id = r.pres_id
+            WHERE s.smer_id = ? AND p.fech_devuelto IS NULL", array((int)$smer_id));
+    }
+
+    /* Las reservas cuyo préstamo ya volvió quedan "devuelto" */
+    public function marcar_devueltos($smer_id){
+        $this->ejecutar("
+            UPDATE td_evento_recurso r
+            INNER JOIN tm_solicitud_mercadeo s ON s.eve_id = r.eve_id
+            INNER JOIN td_prestamo p ON p.pres_id = r.pres_id
+            SET r.evr_estado = 'devuelto'
+            WHERE s.smer_id = ? AND r.evr_estado = 'entregado' AND p.fech_devuelto IS NOT NULL", array((int)$smer_id));
     }
 
     /* Solicitud entregada a la que pertenece un préstamo (o null) */
     public function solicitud_de_prestamo($pres_id){
-        $f = $this->fila("SELECT e.smer_id FROM td_solicitud_mercadeo_equipo e
-                          INNER JOIN tm_solicitud_mercadeo s ON s.smer_id = e.smer_id
-                          WHERE e.pres_id = ? AND s.est = 1 AND s.smer_estado = 'entregada' LIMIT 1", array((int)$pres_id));
+        $f = $this->fila("SELECT s.smer_id FROM td_evento_recurso r
+                          INNER JOIN tm_solicitud_mercadeo s ON s.eve_id = r.eve_id
+                          WHERE r.pres_id = ? AND s.est = 1 AND s.smer_estado = 'entregada' LIMIT 1", array((int)$pres_id));
         return $f ? (int)$f["smer_id"] : null;
     }
 

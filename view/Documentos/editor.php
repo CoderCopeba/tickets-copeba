@@ -10,7 +10,7 @@
     $docs = new DocumentoArea();
     $d = $docs->documento((int)($_GET["id"] ?? 0));
     if ($d === null){ auth_denegar(404, "vista", "El documento no existe."); }
-    $nivel = $docs->nivel(usuario_actual_id(), $d["area_id"], $d["sede_id"], es_admin(), tiene_permiso("documentos_usar"));
+    $nivel = $docs->nivel(usuario_actual_id(), $d["area_id"], $d["sede_id"], es_admin(), tiene_permiso("documentos_usar"), $d);
     if ($nivel === null){ auth_denegar(403, "vista", "No tienes acceso a los documentos de esta área."); }
     $ext = strtolower(pathinfo((string)$d["arch_nombre"], PATHINFO_EXTENSION));
     if (!isset(OO_TIPOS[$ext])){ auth_denegar(404, "vista", "Este tipo de archivo no se abre en el editor."); }

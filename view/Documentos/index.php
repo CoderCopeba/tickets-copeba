@@ -47,11 +47,13 @@
     <!-- Subir documento nuevo o versión nueva -->
     <dialog class="cp-dialogo" id="dlg_subir" aria-labelledby="dlg_subir_t">
         <form id="form_subir" method="dialog" novalidate>
-            <header><h2 id="dlg_subir_t">Subir documento</h2><p id="dlg_subir_p">PDF, imágenes, Word, Excel, PowerPoint u OpenDocument. Máximo 10 MB.</p></header>
+            <header><h2 id="dlg_subir_t">Subir documento</h2><p id="dlg_subir_p">Se guarda el archivo original, con su misma extensión.</p></header>
             <div class="cp-dialogo-cuerpo">
                 <input type="hidden" name="doca_id" id="sub_doca">
-                <div class="cp-campo"><label for="sub_archivo">Archivo</label><input type="file" class="cp-control" id="sub_archivo" name="archivo" required
-                    accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.csv,.txt"></div>
+                <div class="cp-campo">
+                    <input type="file" id="sub_archivo" name="archivo" required data-cp-archivo data-texto="Elige o arrastra el archivo aquí" data-ayuda="Word, Excel, PowerPoint, PDF o imagen · máx. 10 MB"
+                        accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.csv,.txt">
+                </div>
                 <div data-solo="nuevo">
                     <div class="cp-campo"><label for="sub_titulo">Título</label><input type="text" class="cp-control" id="sub_titulo" name="titulo" maxlength="200" placeholder="Si lo dejas vacío, se usa el nombre del archivo"></div>
                     <div class="cp-campos-2">
@@ -77,10 +79,18 @@
     <!-- Compartir el área con personas de fuera (Responsable/Suplente o admin) -->
     <dialog class="cp-dialogo" id="dlg_compartir" aria-labelledby="dlg_comp_t">
         <form id="form_compartir" method="dialog" novalidate>
-            <header><h2 id="dlg_comp_t">Compartir documentos</h2><p>Por defecto solo los ve tu área. Aquí agregas a alguien de fuera (por ejemplo, Auditoría o Gerencia).</p></header>
+            <header><h2 id="dlg_comp_t">Compartir documentos</h2><p>Por defecto solo los ve tu área. Comparte toda el área, una carpeta o un solo documento con alguien de fuera.</p></header>
             <div class="cp-dialogo-cuerpo">
                 <ul class="cp-lista-simple" id="accesos"></ul>
-                <div class="cp-campo"><label for="comp_usu">Agregar persona</label><select class="cp-control" id="comp_usu" name="usu_id"></select></div>
+                <div class="cp-campo"><label for="comp_que">Qué compartir</label><select class="cp-control" id="comp_que" name="que"></select></div>
+                <span class="cp-etiqueta">Con quién</span>
+                <div class="cp-campos-2">
+                    <div class="cp-campo"><label for="comp_sede">Agencia</label><select class="cp-control" id="comp_sede"></select></div>
+                    <div class="cp-campo"><label for="comp_area">Área</label><select class="cp-control" id="comp_area"></select></div>
+                </div>
+                <div class="cp-campo"><label for="comp_buscar">Buscar</label><input type="search" class="cp-control" id="comp_buscar" placeholder="Nombre o usuario…"></div>
+                <input type="hidden" name="usu_id" id="comp_usu">
+                <ul class="cp-elegir-persona" id="comp_lista" role="listbox" aria-label="Personas"></ul>
                 <label class="cp-permiso-fila" style="grid-template-columns:22px 1fr"><input type="checkbox" name="editar" value="1"><span><strong>También puede subir versiones</strong><small class="cp-bloque">Si no, solo ve y descarga.</small></span></label>
             </div>
             <footer>

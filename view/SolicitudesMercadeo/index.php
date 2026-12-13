@@ -39,7 +39,7 @@
     <!-- Nueva solicitud -->
     <dialog class="cp-dialogo cp-dialogo-ancho" id="dlg_nueva" aria-labelledby="dlg_nueva_t">
         <form id="form_nueva" method="dialog" novalidate>
-            <header><h2 id="dlg_nueva_t">Nueva solicitud a Mercadeo</h2><p>Los campos con * son obligatorios.</p></header>
+            <header><h2 id="dlg_nueva_t">Nueva solicitud a Mercadeo</h2><p>Los campos con <span class="cp-obligatorio" aria-hidden="true">*</span> son obligatorios.</p></header>
             <div class="cp-dialogo-cuerpo">
                 <input type="hidden" name="tipo" id="nv_tipo" value="actividad">
                 <div class="cp-acciones-tipo" id="nv_tipos" style="grid-template-columns:1fr 1fr">
@@ -50,38 +50,38 @@
                 <!-- Actividad -->
                 <div data-para="actividad">
                     <div class="cp-campos-2">
-                        <div class="cp-campo"><label for="nv_sede">Agencia *</label><select class="cp-control" id="nv_sede" name="sede_id"></select></div>
-                        <div class="cp-campo"><label for="nv_solicitante">Institución, persona o grupo *</label><input type="text" class="cp-control" id="nv_solicitante" name="solicitante" maxlength="200" placeholder="Ej. Escuela Oficial Rural Mixta"></div>
+                        <div class="cp-campo"><label for="nv_sede">Agencia <span class="cp-obligatorio" aria-hidden="true">*</span></label><select class="cp-control" id="nv_sede" name="sede_id"></select></div>
+                        <div class="cp-campo"><label for="nv_solicitante">Institución, persona o grupo <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_solicitante" name="solicitante" maxlength="200" placeholder="Ej. Escuela Oficial Rural Mixta"></div>
                     </div>
                     <div class="cp-campos-2">
-                        <div class="cp-campo"><label for="nv_contacto">Contacto *</label><input type="text" class="cp-control" id="nv_contacto" name="contacto" maxlength="150" placeholder="Nombre de quien pide"></div>
-                        <div class="cp-campo"><label for="nv_telefono">Teléfono del contacto *</label><input type="tel" class="cp-control" id="nv_telefono" name="telefono" maxlength="9" inputmode="numeric" placeholder="8 dígitos"></div>
+                        <div class="cp-campo"><label for="nv_contacto">Contacto <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_contacto" name="contacto" maxlength="150" placeholder="Nombre de quien pide"></div>
+                        <div class="cp-campo"><label for="nv_telefono">Teléfono del contacto <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="tel" class="cp-control" id="nv_telefono" name="telefono" maxlength="9" inputmode="numeric" placeholder="8 dígitos"></div>
                     </div>
                 </div>
 
-                <div class="cp-campo"><label for="nv_titulo" id="nv_titulo_lbl">Nombre o tipo de actividad *</label><input type="text" class="cp-control" id="nv_titulo" name="titulo" maxlength="200"></div>
+                <div class="cp-campo"><label for="nv_titulo" id="nv_titulo_lbl">Nombre o tipo de actividad <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_titulo" name="titulo" maxlength="200"></div>
 
                 <div data-para="actividad">
-                    <div class="cp-campo"><label for="nv_lugar">Lugar *</label><input type="text" class="cp-control" id="nv_lugar" name="lugar" maxlength="200" placeholder="Ej. Cancha municipal"></div>
+                    <div class="cp-campo"><label for="nv_lugar">Lugar <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_lugar" name="lugar" maxlength="200" placeholder="Ej. Cancha municipal"></div>
                     <div class="cp-campo">
-                        <span class="cp-etiqueta">Qué piden *</span>
+                        <span class="cp-etiqueta">Qué piden <span class="cp-obligatorio" aria-hidden="true">*</span></span>
                         <div id="nv_apoyos" style="display:flex;flex-wrap:wrap;gap:4px 18px"></div>
                     </div>
                 </div>
 
                 <div class="cp-campos-2">
-                    <div class="cp-campo"><label for="nv_requerida" id="nv_requerida_lbl">Fecha requerida *</label><input type="date" id="nv_requerida" name="fech_requerida"></div>
+                    <div class="cp-campo"><label for="nv_requerida" id="nv_requerida_lbl">Fecha requerida <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="date" id="nv_requerida" name="fech_requerida"></div>
                     <div class="cp-campo" data-para="actividad"><label for="nv_hora_entrega" id="nv_hora_entrega_lbl">Hora de entrega</label><input type="time" id="nv_hora_entrega" name="hora_entrega"></div>
                 </div>
                 <div class="cp-campos-2" data-para="actividad">
-                    <div class="cp-campo"><label for="nv_evento">Fecha de la actividad *</label><input type="date" id="nv_evento" name="fech_evento"></div>
-                    <div class="cp-campo"><label for="nv_hora_evento">Hora de la actividad *</label><input type="time" id="nv_hora_evento" name="hora_evento"></div>
+                    <div class="cp-campo"><label for="nv_evento">Fecha de la actividad <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="date" id="nv_evento" name="fech_evento"></div>
+                    <div class="cp-campo"><label for="nv_hora_evento">Hora de la actividad <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="time" id="nv_hora_evento" name="hora_evento"></div>
                 </div>
 
                 <div data-para="prestacion">
-                    <div class="cp-campo"><label for="nv_devolver">Fecha de devolución del equipo *</label><input type="date" id="nv_devolver" name="fech_devolver"></div>
+                    <div class="cp-campo"><label for="nv_devolver">Fecha de devolución del equipo <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="date" id="nv_devolver" name="fech_devolver"></div>
                     <div class="cp-campo">
-                        <span class="cp-etiqueta">Equipo que se presta *</span>
+                        <span class="cp-etiqueta">Equipo que se presta <span class="cp-obligatorio" aria-hidden="true">*</span></span>
                         <div class="cp-renglones" id="nv_renglones"></div>
                         <button type="button" class="cp-btn cp-btn-borde cp-btn-chico" id="btn_renglon"><?php echo icono("mas", 14, 2); ?> Agregar otro equipo</button>
                         <p class="cp-ayuda-caja aviso" id="nv_sin_equipo" hidden>Mercadeo aún no tiene equipo registrado para prestar.</p>
@@ -89,15 +89,15 @@
                 </div>
 
                 <div class="cp-campo" data-para="presencia">
-                    <label for="nv_personas">Personal que va (presencia) *</label>
+                    <label for="nv_personas">Personal que va (presencia) <span class="cp-obligatorio" aria-hidden="true">*</span></label>
                     <select class="cp-control" id="nv_personas" name="personas" multiple></select>
                 </div>
 
-                <div class="cp-campo"><label for="nv_descrip" id="nv_descrip_lbl">Descripción de la solicitud *</label><textarea class="cp-control" id="nv_descrip" name="descrip" maxlength="2000" rows="3"></textarea></div>
+                <div class="cp-campo"><label for="nv_descrip" id="nv_descrip_lbl">Descripción de la solicitud <span class="cp-obligatorio" aria-hidden="true">*</span></label><textarea class="cp-control" id="nv_descrip" name="descrip" maxlength="2000" rows="3"></textarea></div>
 
                 <div data-para="actividad">
                     <div class="cp-campo"><label for="nv_observacion">Observación (opcional)</label><textarea class="cp-control" id="nv_observacion" name="observacion" maxlength="1000" rows="2"></textarea></div>
-                    <div class="cp-campo"><label for="nv_archivo">PDF de la solicitud * (o foto de la carta, máx. 5 MB)</label><input type="file" class="cp-control" id="nv_archivo" name="archivo" accept="application/pdf,image/jpeg,image/png,image/webp"></div>
+                    <div class="cp-campo"><span class="cp-etiqueta">Carta de la solicitud <span class="cp-obligatorio" aria-hidden="true">*</span></span><input type="file" id="nv_archivo" name="archivo" accept="application/pdf,image/jpeg,image/png,image/webp" data-cp-archivo data-texto="Sube la carta de la institución" data-ayuda="PDF o foto de la carta · máx. 5 MB"></div>
                 </div>
             </div>
             <footer>
@@ -113,15 +113,15 @@
             <header><h2 id="dlg_rep_t">Reprogramar</h2><p>Nuevas fechas y el motivo del cambio.</p></header>
             <div class="cp-dialogo-cuerpo">
                 <div class="cp-campos-2">
-                    <div class="cp-campo"><label for="rp_requerida">Fecha requerida *</label><input type="date" id="rp_requerida" name="fech_requerida"></div>
+                    <div class="cp-campo"><label for="rp_requerida">Fecha requerida <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="date" id="rp_requerida" name="fech_requerida"></div>
                     <div class="cp-campo"><label for="rp_hora_entrega">Hora de entrega</label><input type="time" id="rp_hora_entrega" name="hora_entrega"></div>
                 </div>
                 <div class="cp-campos-2">
-                    <div class="cp-campo"><label for="rp_evento">Fecha de la actividad *</label><input type="date" id="rp_evento" name="fech_evento"></div>
-                    <div class="cp-campo"><label for="rp_hora_evento">Hora de la actividad *</label><input type="time" id="rp_hora_evento" name="hora_evento"></div>
+                    <div class="cp-campo"><label for="rp_evento">Fecha de la actividad <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="date" id="rp_evento" name="fech_evento"></div>
+                    <div class="cp-campo"><label for="rp_hora_evento">Hora de la actividad <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="time" id="rp_hora_evento" name="hora_evento"></div>
                 </div>
-                <div class="cp-campo" id="rp_devolver_caja"><label for="rp_devolver">Fecha de devolución del equipo *</label><input type="date" id="rp_devolver" name="fech_devolver"></div>
-                <div class="cp-campo"><label for="rp_obs">Motivo *</label><textarea class="cp-control" id="rp_obs" name="obs" maxlength="1000" rows="2" placeholder="Ej. El comité movió la feria una semana"></textarea></div>
+                <div class="cp-campo" id="rp_devolver_caja"><label for="rp_devolver">Fecha de devolución del equipo <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="date" id="rp_devolver" name="fech_devolver"></div>
+                <div class="cp-campo"><label for="rp_obs">Motivo <span class="cp-obligatorio" aria-hidden="true">*</span></label><textarea class="cp-control" id="rp_obs" name="obs" maxlength="1000" rows="2" placeholder="Ej. El comité movió la feria una semana"></textarea></div>
             </div>
             <footer>
                 <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>

@@ -119,10 +119,40 @@ class Compra extends Conectar {
         return $this->memo("paso:".$paso, function () use ($paso){ return $this->leer_encargados_paso($paso); });
     }
     private function leer_encargados_paso($paso){
-        $ids = array_map("intval", array_column($this->todos("
-            SELECT pu.usu_id FROM td_permiso_usuario pu INNER JOIN tm_usuario u ON u.usu_id = pu.usu_id AND u.est = 1
-            WHERE pu.perm_clave = ? AND pu.perm_valor = 1", array(PERMISO_DE_PASO[$paso] ?? $paso)), "usu_id"));
+        $clave = PERMISO_DE_PASO[$paso] ?? $paso;
+        $ids = array();
+        foreach ($this->cuentas_con_permisos() as $c){
+            if ((int)$c["rol_id"] !== ROL_ADMIN && !empty(permisos_efectivos($c)[$clave])){ $ids[] = (int)$c["usu_id"]; }
+        }
         return $ids ?: $this->administradores();
+    }
+    /* Todas las cuentas activas con lo necesario para calcular sus permisos (una consulta por petición) */
+    private function cuentas_con_permisos(){
+        return $this->memo("cuentas_permisos", function (){
+            return $this->todos("SELECT u.usu_id, u.rol_id, ".SQL_PERMISOS_CUENTA." FROM tm_usuario u WHERE u.est = 1", array(AREA_GERENCIA));
+        });
+    }
+
+    /* Integrantes activos de un área en una sede (Responsable, Suplente e integrantes; no pasantes) */
+    public function miembros_area($area_id, $sede_id){
+        if (!$area_id){ return array(); }
+        return $this->memo("miembros:".(int)$area_id."-".(int)$sede_id, function () use ($area_id, $sede_id){
+            return array_map("intval", array_column($this->todos("SELECT au.usu_id FROM td_area_usuario au INNER JOIN tm_usuario u ON u.usu_id = au.usu_id AND u.est = 1
+                                                                  WHERE au.est = 1 AND au.area_id = ? AND au.sede_id <=> ? AND au.fun_id IN (1, 2, 3)",
+                                                                 array((int)$area_id, $sede_id === null ? null : (int)$sede_id)), "usu_id"));
+        });
+    }
+
+    public function area_por_sede($area_id){
+        $f = $this->fila("SELECT area_por_sede FROM tm_area WHERE area_id = ?", array((int)$area_id));
+        return $f ? (int)$f["area_por_sede"] : 0;
+    }
+
+    /* Nombres para mostrar "quién aprueba" */
+    public function nombres(array $ids){
+        $ids = array_values(array_unique(array_filter(array_map("intval", $ids))));
+        if (!$ids){ return array(); }
+        return array_column($this->todos("SELECT TRIM(CONCAT(usu_nom, ' ', usu_ape)) AS n FROM tm_usuario WHERE usu_id IN (".implode(",", array_fill(0, count($ids), "?")).") ORDER BY usu_nom", $ids), "n");
     }
     private function administradores(){
         return $this->memo("admins", function (){ return array_map("intval", array_column($this->todos("SELECT usu_id FROM tm_usuario WHERE est = 1 AND rol_id = ?", array(ROL_ADMIN)), "usu_id")); });
@@ -186,7 +216,9 @@ class Compra extends Conectar {
                                     : $this->sin_solicitante($this->encargados_paso("compra_aprobar"), $s, array("compra_gerencia", "admins"));
             case "gerencia":    return $this->sin_solicitante($this->encargados_paso("compra_gerencia"), $s, array("admins"));
             case "aprobada":    return array_merge(array((int)$s["usu_id"]), $this->encargados_paso("compra_comprar"));
-            case "comprada":    return $s["bod_id"] ? $this->memo("bod:".(int)$s["bod_id"], function () use ($s){ return (new Bodega())->encargados($s["bod_id"]); }) : array((int)$s["usu_id"]);
+            /* Recibe: quien pidió o cualquiera de su área (no hace falta el jefe) y quienes manejan la bodega de destino */
+            case "comprada":    return array_values(array_unique(array_merge(array((int)$s["usu_id"]), $this->miembros_area($s["area_id"], $s["sede_id"]),
+                                    $s["bod_id"] ? $this->memo("bod:".(int)$s["bod_id"], function () use ($s){ return (new Bodega())->encargados($s["bod_id"]); }) : array())));
             case "recibida":    return $this->encargados_paso("compra_liquidar");
             case "devuelta":    return array((int)$s["usu_id"]);
         }
@@ -202,11 +234,16 @@ class Compra extends Conectar {
     }
 
     /* ¿Puede ver la solicitud?
-       - Todos los de la misma sede (agencias: toda la agencia; central: todas sus áreas), para evitar pedir dos veces lo mismo
+       - Sede central: solo su propia área (Caja ve lo de Caja; Secretaría, lo suyo)
+       - Agencias y supermercado: toda la sede (son pocos y no se dividen en áreas)
        - Quien tiene "ver todas" o algún paso de compras, quien revisa sus categorías y quien maneja la bodega de destino */
     public function puede_ver(array $s, $usu_id, $es_admin, array $cache){
         if ($es_admin || $cache["ver_todas"] || (int)$s["usu_id"] === (int)$usu_id){ return true; }
-        if ((int)$s["sede_id"] && in_array((int)$s["sede_id"], $cache["mis_sedes"], true)){ return true; }
+        if ((int)$s["sede_id"]){
+            if ($s["sede_tipo"] === "central"){
+                if ((int)$s["area_id"] && in_array((int)$s["area_id"].":".(int)$s["sede_id"], $cache["mis_areas_sede"], true)){ return true; }
+            } elseif (in_array((int)$s["sede_id"], $cache["mis_sedes"], true)){ return true; }
+        }
         if (array_intersect(self::areas_revisan($s), $cache["mis_areas_revisan"])){ return true; }
         if ($s["bod_id"] && in_array((int)$s["bod_id"], $cache["mis_bodegas"], true)){ return true; }
         return false;
@@ -214,10 +251,11 @@ class Compra extends Conectar {
 
     /* Datos de la persona en sesión para filtrar la lista sin consultar por cada solicitud */
     public function cache_permisos($usu_id){
-        $areas = $sedes = array();
+        $areas = $sedes = $pares = array();
         foreach ($this->todos("SELECT DISTINCT au.area_id, au.sede_id, EXISTS(SELECT 1 FROM tm_categoria_articulo c WHERE c.area_revisa_id = au.area_id AND c.est = 1) AS revisa
                                FROM td_area_usuario au WHERE au.usu_id = ? AND au.est = 1", array((int)$usu_id)) as $f){
             $sedes[] = (int)$f["sede_id"];
+            $pares[] = (int)$f["area_id"].":".(int)$f["sede_id"];
             if ((int)$f["revisa"] === 1 && tiene_permiso("compras_revisar")){ $areas[] = (int)$f["area_id"]; }
         }
         $ver_todas = false;
@@ -225,7 +263,7 @@ class Compra extends Conectar {
             if (tiene_permiso($p)){ $ver_todas = true; break; }
         }
         $bodegas = array_map("intval", array_column((new Bodega())->mis_bodegas($usu_id, false), "bod_id"));
-        return array("ver_todas" => $ver_todas, "mis_sedes" => array_values(array_unique($sedes)),
+        return array("ver_todas" => $ver_todas, "mis_sedes" => array_values(array_unique($sedes)), "mis_areas_sede" => array_values(array_unique($pares)),
                      "mis_areas_revisan" => array_values(array_unique($areas)), "mis_bodegas" => $bodegas);
     }
 
@@ -235,6 +273,33 @@ class Compra extends Conectar {
     public static function estado_inicial(array $renglones_cats_revisan, $regularizar){
         if ($regularizar){ return "por_aprobar"; }
         return $renglones_cats_revisan ? "revision" : "por_aprobar";
+    }
+
+    /* Folio SC-AAMMDD-NN: número del día. El índice único evita repetidos si dos piden a la vez (se reintenta). */
+    private function asignar_folio($pdo, $sol_id){
+        $prefijo = "SC-".date("ymd")."-";
+        for ($i = 0; $i < 5; $i++){
+            $s = $pdo->prepare("SELECT COALESCE(MAX(CAST(SUBSTRING(sol_folio, 11) AS UNSIGNED)), 0) FROM tm_solicitud_compra WHERE sol_folio LIKE ?");
+            $s->execute(array($prefijo."%"));
+            $folio = $prefijo.str_pad((string)((int)$s->fetchColumn() + 1 + $i), 2, "0", STR_PAD_LEFT);
+            try {
+                $pdo->prepare("UPDATE tm_solicitud_compra SET sol_folio = ? WHERE sol_id = ?")->execute(array($folio, (int)$sol_id));
+                return $folio;
+            } catch (PDOException $e){ if ($e->getCode() != 23000){ throw $e; } }
+        }
+        throw new RuntimeException("No se pudo asignar el folio.");
+    }
+
+    /* Folio por id (para avisos y bitácora), una consulta por solicitud y petición */
+    public static function folio($sol_id){
+        static $memo = array();
+        $sol_id = (int)$sol_id;
+        if (!isset($memo[$sol_id])){
+            $s = (new Compra())->Conexion()->prepare("SELECT sol_folio FROM tm_solicitud_compra WHERE sol_id = ?");
+            $s->execute(array($sol_id));
+            $memo[$sol_id] = $s->fetchColumn() ?: "SC-".str_pad((string)$sol_id, 4, "0", STR_PAD_LEFT);
+        }
+        return $memo[$sol_id];
     }
 
     /* Crea (o reescribe, si vuelve de "devuelta") la solicitud con sus renglones, todo o nada */
@@ -256,6 +321,7 @@ class Compra extends Conectar {
                     ->execute(array(usuario_actual_id(), $d["area_id"], $d["sede_id"], $d["bod_id"], $d["motivo"], $d["prio_id"], $d["estado"],
                                     $d["regularizar"] ? 1 : 0, $total, $d["total_real"], $d["factura"], $d["proveedor"], $d["tick_id"]));
                 $sol_id = (int)$pdo->lastInsertId();
+                $this->asignar_folio($pdo, $sol_id);
             }
             $marcas = implode(", ", array_fill(0, count($renglones), "(?, ?, ?, ?, ?, ?)"));
             $v = array();

@@ -83,13 +83,14 @@
                     <p class="cp-suave" style="font-size:12.5px;margin:0">Quien revisa puede agregar otras opciones si esta no conviene.</p>
                 </details>
                 <div id="campos_regularizar" hidden>
+                    <div class="cp-campo"><label for="reg_ubic">¿Dónde está ahora?</label><input type="text" class="cp-control" id="reg_ubic" name="ubicacion" maxlength="200" placeholder="Ej. Escritorio de Caja 2, Agencia Soloma"></div>
                     <div class="cp-campos-2">
                         <div class="cp-campo"><label for="reg_prov">Proveedor</label><input type="text" class="cp-control" id="reg_prov" name="proveedor" maxlength="150" list="lista_proveedores"></div>
                         <div class="cp-campo"><label for="reg_fact">Serie y número de factura</label><input type="text" class="cp-control" id="reg_fact" name="factura" maxlength="40"></div>
                     </div>
                     <div class="cp-campos-2">
                         <div class="cp-campo"><label for="reg_total">Total pagado (Q)</label><input type="text" class="cp-control" id="reg_total" name="total_real" inputmode="decimal"></div>
-                        <div class="cp-campo"><label for="reg_archivo">Factura o comprobante (PDF o foto, máx. 5 MB)</label><input type="file" class="cp-control" id="reg_archivo" name="factura_archivo" accept="application/pdf,image/jpeg,image/png,image/webp"></div>
+                        <div class="cp-campo"><span class="cp-etiqueta">Factura o comprobante</span><input type="file" id="reg_archivo" name="factura_archivo" accept="application/pdf,image/jpeg,image/png,image/webp" data-cp-archivo data-texto="Sube la factura o comprobante"></div>
                     </div>
                 </div>
                 <div class="cp-campo" id="campo_comentario" hidden><label for="sol_comentario">Qué corregiste</label><input type="text" class="cp-control" id="sol_comentario" name="comentario" maxlength="500"></div>
@@ -104,19 +105,19 @@
     <!-- Cotización -->
     <dialog class="cp-dialogo" id="dlg_cot" aria-labelledby="dlg_cot_t">
         <form id="form_cot" method="dialog" novalidate>
-            <header><h2 id="dlg_cot_t">Agregar opción o cotización</h2><p>Varias opciones permiten elegir otra si la primera no conviene.</p></header>
+            <header><h2 id="dlg_cot_t">Agregar opción o cotización</h2><p>Si adjuntas la cotización, lo demás es opcional. Sin archivo, pega el enlace o escribe proveedor y precio.</p></header>
             <div class="cp-dialogo-cuerpo">
                 <div class="cp-campo"><label for="cot_enlace">Enlace de la tienda o producto (opcional)</label><input type="url" class="cp-control" id="cot_enlace" name="enlace" maxlength="500" placeholder="https://…"></div>
                 <div class="cp-campo"><label for="cot_prov">Proveedor</label><input type="text" class="cp-control" id="cot_prov" name="proveedor" maxlength="150" list="lista_proveedores" placeholder="Si pegas el enlace, puede quedar vacío"></div>
                 <div class="cp-campos-2">
-                    <div class="cp-campo"><label for="cot_monto">Total con IVA (Q)</label><input type="text" class="cp-control" id="cot_monto" name="monto" inputmode="decimal" required></div>
+                    <div class="cp-campo"><label for="cot_monto">Total con IVA (Q, opcional con archivo)</label><input type="text" class="cp-control" id="cot_monto" name="monto" inputmode="decimal"></div>
                     <div class="cp-campo"><label for="cot_entrega">Entrega</label><input type="text" class="cp-control" id="cot_entrega" name="entrega" maxlength="60" placeholder="Ej. 2 días hábiles"></div>
                 </div>
                 <div class="cp-campos-2">
                     <div class="cp-campo"><label for="cot_garantia">Garantía</label><input type="text" class="cp-control" id="cot_garantia" name="garantia" maxlength="60" placeholder="Ej. 12 meses"></div>
                     <div class="cp-campo"><label for="cot_nota">Nota</label><input type="text" class="cp-control" id="cot_nota" name="nota" maxlength="300"></div>
                 </div>
-                <div class="cp-campo"><label for="cot_archivo">Cotización en PDF o foto (opcional, máx. 5 MB)</label><input type="file" class="cp-control" id="cot_archivo" name="archivo" accept="application/pdf,image/jpeg,image/png,image/webp"></div>
+                <div class="cp-campo"><span class="cp-etiqueta">Cotización (PDF o foto)</span><input type="file" id="cot_archivo" name="archivo" accept="application/pdf,image/jpeg,image/png,image/webp" data-cp-archivo data-texto="Sube la cotización" data-ayuda="Si la adjuntas, lo demás es opcional · máx. 5 MB"></div>
             </div>
             <footer>
                 <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>
@@ -137,7 +138,7 @@
                 <div class="cp-campo"><span class="cp-etiqueta">Precio real por unidad (Q)</span><div id="com_precios" class="cp-lista-simple"></div></div>
                 <div class="cp-campos-2">
                     <div class="cp-campo"><label for="com_total">Total pagado (Q)</label><input type="text" class="cp-control" id="com_total" name="total_real" inputmode="decimal" required></div>
-                    <div class="cp-campo"><label for="com_archivo">Factura (PDF o foto, opcional)</label><input type="file" class="cp-control" id="com_archivo" name="factura_archivo" accept="application/pdf,image/jpeg,image/png,image/webp"></div>
+                    <div class="cp-campo"><span class="cp-etiqueta">Factura (opcional)</span><input type="file" id="com_archivo" name="factura_archivo" accept="application/pdf,image/jpeg,image/png,image/webp" data-cp-archivo data-texto="Sube la factura"></div>
                 </div>
             </div>
             <footer>

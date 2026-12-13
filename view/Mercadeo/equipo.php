@@ -7,7 +7,8 @@
     requiere_sesion("vista");
     if (!defined("MERCADEO_TIPO") || !isset(Mercadeo::TIPOS[MERCADEO_TIPO])){ auth_denegar(404, "vista", "Pantalla no encontrada."); }
     if (!gestiona_mercadeo()){ auth_denegar(403, "vista", "Solo el área de Mercadeo maneja este equipo. Para pedirlo prestado usa Solicitudes a Mercadeo."); }
-    $titulo = Mercadeo::TIPOS[MERCADEO_TIPO];
+    $titulo = Mercadeo::TIPOS[MERCADEO_TIPO][0];
+    $palabra = Mercadeo::TIPOS[MERCADEO_TIPO][1];
     $ejemplo = array("bocinas" => "Bocina JBL PartyBox 310", "carrileras" => "Carrilera de 2 m", "toldos" => "Toldo 3×3 m azul")[MERCADEO_TIPO];
 ?>
 <!DOCTYPE html>
@@ -50,7 +51,7 @@
             <header><h2 id="dlg_agregar_t">Agregar <?php echo e(mb_strtolower($titulo)); ?></h2><p>Lo que entra al inventario de Mercadeo: compra, donación o existencia inicial.</p></header>
             <div class="cp-dialogo-cuerpo">
                 <div class="cp-campo"><label for="ag_art">Equipo</label><select class="cp-control" id="ag_art" name="art_id"></select></div>
-                <div class="cp-campo" id="campo_nuevo"><label for="ag_nom">Nombre del equipo nuevo</label><input type="text" class="cp-control" id="ag_nom" name="art_nom" maxlength="150" placeholder="Ej. <?php echo e($ejemplo); ?>"></div>
+                <div class="cp-campo" id="campo_nuevo"><label for="ag_nom">Nombre del equipo nuevo</label><input type="text" class="cp-control" id="ag_nom" name="art_nom" maxlength="150" placeholder="Ej. <?php echo e($ejemplo); ?>"><small class="cp-suave">Se guarda en Bodega (categoría Utilería) y debe empezar con «<?php echo e($palabra); ?>»; si no, se agrega solo.</small></div>
                 <div class="cp-campos-2">
                     <div class="cp-campo"><label for="ag_cant">Cantidad</label><input type="number" class="cp-control" id="ag_cant" name="cantidad" min="1" step="1" value="1" required></div>
                     <div class="cp-campo"><label for="ag_motivo">De dónde viene</label><input type="text" class="cp-control" id="ag_motivo" name="motivo" maxlength="300" placeholder="Ej. Existencia inicial" required></div>

@@ -139,10 +139,16 @@ $(function () {
         { titulo: 'Código', clase: 'cp-mono', orden: function (a) { return a.act_codigo; }, render: function (a) { return a.act_codigo; } },
         { titulo: 'Activo', render: function (a) {
             return $('<div>').append($('<strong>').text(a.act_descrip),
-                $('<small class="cp-suave cp-bloque">').text([a.act_serie ? 'Serie ' + a.act_serie : '', a.act_equipo, a.act_valor ? 'Q' + Number(a.act_valor).toFixed(2) : ''].filter(Boolean).join(' · ')));
+                $('<small class="cp-suave cp-bloque">').text([a.catart_nom, [a.act_marca, a.act_modelo].filter(Boolean).join(' '), a.act_serie ? 'Serie ' + a.act_serie : '', a.act_equipo].filter(Boolean).join(' · ')));
         } },
         { titulo: 'Responsable', render: function (a) {
             return $('<div>').append($('<span>').text(a.responsable || '—'), $('<small class="cp-suave cp-bloque">').text([a.area_nom, a.sede_nom].filter(Boolean).join(' · ')));
+        } },
+        { titulo: 'Valor hoy', clase: 'cp-der', orden: function (a) { return Number(a.valor_actual || a.act_valor || 0); }, render: function (a) {
+            if (!a.act_valor) { return $('<span class="cp-suave">').text('—'); }
+            if (a.valor_actual === null) { return $('<span class="cp-mono">').text(qq(a.act_valor)); }
+            return $('<div>').append($('<span class="cp-mono">').text(qq(a.valor_actual)),
+                $('<small class="cp-bloque">').addClass(a.dep_total ? 'cp-rojo-txt' : 'cp-suave').text(a.dep_total ? 'Totalmente depreciado' : a.dep_pct + ' % depreciado'));
         } },
         { titulo: 'Estado', render: function (a) { var e = ESTADOS_ACT[a.act_estado] || [a.act_estado, 'neutro']; return chip(e[0], e[1]); } }
     ];
@@ -160,6 +166,7 @@ $(function () {
         columnas: columnasActivo.concat([{ titulo: '', clase: 'cp-der', render: function (a) {
             return $('<span class="cp-iconos-fila">').append(
                 $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico">').attr('data-editar-act', a.act_id).text('Editar'),
+                $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico">').attr('data-mant-act', a.act_id).text('Mantenimientos'),
                 $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico cp-btn-peligro">').attr('data-baja-act', a.act_id).text('Dar salida'));
         } }]),
         vacio: 'No hay activos en esta vista.', total: 'Activos',
@@ -167,7 +174,15 @@ $(function () {
             { titulo: 'Código', valor: function (a) { return a.act_codigo; } },
             { titulo: 'Descripción', valor: function (a) { return a.act_descrip; } },
             { titulo: 'Serie', valor: function (a) { return a.act_serie || ''; } },
-            { titulo: 'Valor', valor: function (a) { return a.act_valor || ''; } },
+            { titulo: 'Categoría', valor: function (a) { return a.catart_nom || ''; } },
+            { titulo: 'Tipo', valor: function (a) { return a.act_tipo || ''; } },
+            { titulo: 'Marca', valor: function (a) { return a.act_marca || ''; } },
+            { titulo: 'Modelo', valor: function (a) { return a.act_modelo || ''; } },
+            { titulo: 'Fecha de compra', valor: function (a) { return a.fech_compra || ''; } },
+            { titulo: 'Costo', valor: function (a) { return a.act_valor || ''; } },
+            { titulo: '% anual', valor: function (a) { return a.dep_anual === null ? '' : a.dep_anual; } },
+            { titulo: '% depreciado', valor: function (a) { return a.dep_pct === null ? '' : a.dep_pct; } },
+            { titulo: 'Valor hoy', valor: function (a) { return a.valor_actual === null ? '' : a.valor_actual; } },
             { titulo: 'Responsable', valor: function (a) { return a.responsable || ''; } },
             { titulo: 'Área', valor: function (a) { return a.area_nom || ''; } },
             { titulo: 'Sede', valor: function (a) { return a.sede_nom || ''; } },
@@ -241,6 +256,27 @@ $(function () {
 
     $('#btn_activo').on('click', function () { abrirActivo(null); });
     $('#lista_activos').on('click', '[data-editar-act]', function () { abrirActivo(Number($(this).attr('data-editar-act'))); });
+    $('#lista_activos').on('click', '[data-mant-act]', function () { abrirMant(buscarActivo(Number($(this).attr('data-mant-act')))); });
+    $('#form_activo').on('input change', '#act_cat, #act_valor, #act_dep, #act_fecha, #act_no_amort', calcularDep);
+    $('#form_activo').on('change', '#act_tipo, #act_marca, #act_modelo', function () {
+        var d = $('#act_descrip');
+        if (!d.val() || d.data('auto')) { d.val([$('#act_tipo').val(), $('#act_marca').val(), $('#act_modelo').val()].filter(Boolean).join(' ')).data('auto', true); }
+    });
+    $('#act_descrip').on('input', function () { $(this).data('auto', false); });
+    $('#form_mant').on('submit', function (e) {
+        e.preventDefault();
+        var $b = $(this).find('[type=submit]').prop('disabled', true).text('Guardando…');
+        Copeba.enviar(URL_BOD + 'mantenimiento_guardar', $(this).serialize(), 'No se pudo registrar.')
+            .done(function () { Copeba.toast('Mantenimiento registrado.', { tipo: 'exito', segundos: 3 }); abrirMant(buscarActivo(Number($('#mant_act_id').val()))); })
+            .always(function () { $b.prop('disabled', false).text('Registrar'); });
+    });
+    $('#btn_depreciacion').on('click', abrirDep);
+    $('#form_dep').on('submit', function (e) {
+        e.preventDefault();
+        Copeba.enviar(URL_BOD + 'depreciacion_guardar', $(this).serialize(), 'No se pudieron guardar los porcentajes.').done(function (r) {
+            cat.categorias = r.categorias; Copeba.dialogo('dlg_dep', false); Copeba.toast('Porcentajes guardados.', { tipo: 'exito', segundos: 3 }); recargar('activos');
+        });
+    });
     $('#form_activo').on('submit', function (e) {
         e.preventDefault();
         Copeba.enviar(URL_BOD + 'activo_guardar', $(this).serialize(), 'No se pudo guardar el activo.').done(function () {
@@ -398,7 +434,9 @@ function abrirActivo(id) {
     $('#dlg_activo_t').text(a ? 'Editar activo ' + a.act_codigo : 'Nuevo activo');
     $('#act_codigo').prop('disabled', !!a);
     if (a) {
-        $('#act_id').val(a.act_id); $('#act_descrip').val(a.act_descrip); $('#act_codigo').val(a.act_codigo);
+        $('#act_id').val(a.act_id); $('#act_descrip').val(a.act_descrip).data('auto', false); $('#act_codigo').val(a.act_codigo);
+        $('#act_cat').val(a.catart_id || ''); $('#act_tipo').val(a.act_tipo || ''); $('#act_marca').val(a.act_marca || ''); $('#act_modelo').val(a.act_modelo || '');
+        $('#act_dep').val(a.act_depreciacion === null ? '' : a.act_depreciacion); $('#act_no_amort').prop('checked', Number(a.act_amortizable) === 0);
         $('#act_serie').val(a.act_serie || ''); $('#act_valor').val(a.act_valor || ''); $('#act_resp').val(a.usu_resp || '');
         $('#act_estado').val(a.act_estado); $('#act_sede').val(a.sede_id || ''); $('#act_area').val(a.area_id || '');
         $('#act_equipo').val(a.act_equipo || ''); $('#act_rustdesk').val(a.act_rustdesk_id || '');
@@ -407,6 +445,12 @@ function abrirActivo(id) {
         $('#act_sede').val(bodActual.sede_id);
         $('#act_fecha').val('').trigger('cp-fecha');
     }
+    if (!$('#act_cat option').length) {
+        var $c = $('#act_cat').append($('<option value="">').text('Elegir…'));
+        $.each(cat.categorias, function (_, c) { $c.append($('<option>').val(c.catart_id).text(c.catart_nom)); });
+        if (a) { $('#act_cat').val(a.catart_id || ''); }
+    }
+    calcularDep();
     Copeba.dialogo('dlg_activo');
 }
 
@@ -414,4 +458,58 @@ function tipoBaja(t) {
     $('#baja_tipo').val(t);
     $('#form_baja [data-baja]').removeClass('activa').filter('[data-baja="' + t + '"]').addClass('activa');
     $('#campo_destino').prop('hidden', t !== 'donado');
+}
+
+function qq(n) { return 'Q' + Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+/* Vista previa de la depreciación mientras se llena el formulario (misma regla que el servidor) */
+function calcularDep() {
+    var c = (cat.categorias || []).filter(function (x) { return String(x.catart_id) === String($('#act_cat').val()); })[0];
+    var propio = $('#act_dep').val(), costo = Number(String($('#act_valor').val()).replace(/[Q,\s]/g, '')), fecha = $('#act_fecha').val();
+    var anual = propio !== '' ? Number(propio) : (c && c.catart_depreciacion !== null ? Number(c.catart_depreciacion) : null);
+    var $b = $('#act_dep_caja').removeClass('alerta');
+    $('#act_dep').attr('placeholder', c && c.catart_depreciacion !== null ? c.catart_depreciacion + ' % (categoría)' : 'Sin %');
+    if ($('#act_no_amort').is(':checked')) { $b.text('No se deprecia: conserva su costo.'); return; }
+    if (anual === null || isNaN(anual)) { $b.text('Elige la categoría o escribe el % anual para calcular la depreciación.'); return; }
+    var vida = anual > 0 ? (100 / anual) : 0;
+    var t = anual + ' % anual · vida útil ' + (vida ? vida.toFixed(1).replace('.0', '') + ' años' : '—');
+    if (costo > 0 && fecha) {
+        var anios = Math.max(0, (Date.now() - new Date(fecha + 'T00:00:00').getTime()) / (365.25 * 86400000));
+        var pct = Math.min(100, Math.round(anios * anual * 10) / 10);
+        t += ' · depreciado ' + pct + ' % · valor hoy ' + qq(costo * (1 - pct / 100));
+        if (pct >= 100) { t += ' · totalmente depreciado'; $b.addClass('alerta'); }
+    } else { t += ' · escribe costo y fecha de compra para ver el valor de hoy'; }
+    $b.text(t);
+}
+
+function abrirMant(a) {
+    if (!a) { return; }
+    $('#form_mant')[0].reset();
+    $('#mant_act_id').val(a.act_id);
+    $('#mant_activo').text(a.act_codigo + ' · ' + a.act_descrip);
+    var hoy = new Date();
+    $('#mant_fecha').val(hoy.getFullYear() + '-' + ('0' + (hoy.getMonth() + 1)).slice(-2) + '-' + ('0' + hoy.getDate()).slice(-2)).trigger('cp-fecha');
+    var $l = $('#mant_lista').empty().append($('<li class="cp-suave">').text('Cargando…'));
+    if (!document.getElementById('dlg_mant').open) { Copeba.dialogo('dlg_mant'); }
+    $.post(URL_BOD + 'mantenimientos', { act_id: a.act_id }).done(function (r) {
+        r = Copeba.leer(r); $l.empty();
+        if (!r || !r.mantenimientos || !r.mantenimientos.length) { $l.append($('<li class="cp-suave">').text('Sin mantenimientos registrados.')); return; }
+        var total = 0;
+        $.each(r.mantenimientos, function (_, m) {
+            total += Number(m.mant_costo || 0);
+            $l.append($('<li>').append($('<strong>').text(Copeba.fecha(m.mant_fecha) + ' · ' + ({ preventivo: 'Preventivo', correctivo: 'Correctivo', mejora: 'Mejora' }[m.mant_tipo] || m.mant_tipo) + (m.mant_costo ? ' · ' + qq(m.mant_costo) : '')),
+                $('<span class="cp-bloque">').text(m.mant_descrip), $('<small>').text([m.mant_proveedor, 'registró ' + m.registro].filter(Boolean).join(' · '))));
+        });
+        if (total) { $l.prepend($('<li class="cp-suave">').text('Total gastado en mantenimiento: ' + qq(total))); }
+    });
+}
+
+function abrirDep() {
+    var $t = $('#dep_tabla').empty();
+    $.each(cat.categorias, function (_, c) {
+        $t.append($('<label class="cp-dep-fila">').append($('<span>').text(c.catart_nom),
+            $('<input type="text" class="cp-control" inputmode="decimal" placeholder="—">').attr({ name: 'pct[' + c.catart_id + ']', 'aria-label': '% de ' + c.catart_nom }).val(c.catart_depreciacion === null ? '' : c.catart_depreciacion),
+            $('<span class="cp-suave">').text('%')));
+    });
+    Copeba.dialogo('dlg_dep');
 }

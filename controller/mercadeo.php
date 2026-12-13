@@ -58,19 +58,22 @@
         if ($b === null){ mer_error("Falta aplicar en la base la migración 2026-12-11_mercadeo.sql (avisa a Informática)."); }
         return $b;
     }
-    /* Tipo de equipo pedido (bocinas, carrileras, toldos) => catart_id */
+    /* Tipo de equipo de la pantalla (bocinas, carrileras, toldos): artículos de Utilería que empiezan con esa palabra */
     function mer_categoria(Mercadeo $m){
         $tipo = (string)($_POST["tipo"] ?? "");
         if (!isset(Mercadeo::TIPOS[$tipo])){ mer_error("Tipo de equipo no válido."); }
-        $cats = $m->categorias();
-        $nom = Mercadeo::TIPOS[$tipo];
-        if (!isset($cats[$nom])){ mer_error("Falta aplicar en la base la migración 2026-12-11_mercadeo.sql (avisa a Informática)."); }
-        return array("tipo" => $tipo, "nombre" => $nom, "catart_id" => $cats[$nom]);
+        $catart_id = $m->categoria();
+        if ($catart_id === null){ mer_error("No existe la categoría Utilería en Bodega (avisa a Informática)."); }
+        return array("tipo" => $tipo, "nombre" => Mercadeo::TIPOS[$tipo][0], "palabra" => Mercadeo::TIPOS[$tipo][1], "catart_id" => $catart_id);
+    }
+    /* ¿El artículo es de Utilería y de este tipo? */
+    function mer_es_del_tipo(array $a, array $cat){
+        return (int)$a["catart_id"] === (int)$cat["catart_id"] && Mercadeo::tipo_de($a["art_nom"]) === $cat["tipo"];
     }
     /* Artículo de ese tipo; si no, error */
-    function mer_articulo(Bodega $bodega, $art_id, $catart_id){
+    function mer_articulo(Bodega $bodega, $art_id, array $cat){
         $a = $bodega->articulo($art_id);
-        if ($a === null || (int)$a["catart_id"] !== (int)$catart_id){ mer_error("Elige el equipo."); }
+        if ($a === null || !mer_es_del_tipo($a, $cat)){ mer_error("Elige el equipo."); }
         return $a;
     }
     function mer_cantidad(){
@@ -141,7 +144,9 @@
     }
     /* Si ya volvió todo el equipo de una solicitud entregada, queda completada */
     function mer_cerrar_si_devuelta(Mercadeo $m, $smer_id, $estado_vuelta){
-        if ($smer_id === null || $m->prestamos_abiertos($smer_id)){ return; }
+        if ($smer_id === null){ return; }
+        $m->marcar_devueltos($smer_id);
+        if ($m->prestamos_abiertos($smer_id)){ return; }
         if ($m->cambiar_estado($smer_id, array("entregada"), "completada", usuario_actual_id(), "Equipo devuelto: ".$estado_vuelta)){
             $s = $m->solicitud($smer_id);
             bitacora("mercadeo_completada", "solicitud_mercadeo", $smer_id, mer_folio($smer_id)." · ".$estado_vuelta);
@@ -183,14 +188,14 @@
             mer_gestor();
             $cat = mer_categoria($mercadeo);
             $b = mer_bodega($mercadeo);
-            $existencias = array_values(array_filter($bodega->existencias($b["bod_id"]), function ($x) use ($cat){
-                return (int)$x["catart_id"] === $cat["catart_id"];
-            }));
             $articulos = array_values(array_filter($mercadeo->articulos($b["bod_id"]), function ($a) use ($cat){
-                return (int)$a["catart_id"] === $cat["catart_id"];
+                return Mercadeo::tipo_de($a["art_nom"]) === $cat["tipo"];
             }));
             $ids = array_map("intval", array_column($articulos, "art_id"));
-            $prestamos = array_values(array_filter($bodega->prestamos($b["bod_id"]), function ($p) use ($ids){
+            $existencias = array_values(array_filter($bodega->existencias($b["bod_id"]), function ($x) use ($ids){
+                return in_array((int)$x["art_id"], $ids, true);
+            }));
+            $prestamos =array_values(array_filter($bodega->prestamos($b["bod_id"]), function ($p) use ($ids){
                 return in_array((int)$p["art_id"], $ids, true);
             }));
             $disponibles = array_sum(array_map("intval", array_column($existencias, "exi_cantidad")));
@@ -224,10 +229,12 @@
             if ($art_id <= 0){
                 $nom = mer_texto("art_nom", 150);
                 if ($nom === ""){ mer_error("Elige el equipo o escribe el nombre del nuevo."); }
-                $art_id = $bodega->asegurar_articulo($cat["catart_id"], $nom);
+                /* El tipo sale del nombre: "Bocina JBL", "Toldo 3x3"... */
+                if (Mercadeo::tipo_de($nom) !== $cat["tipo"]){ $nom = $cat["palabra"]." ".$nom; }
+                $art_id = $bodega->asegurar_articulo($cat["catart_id"], mb_substr($nom, 0, 150));
             }
             $a = $bodega->articulo($art_id);
-            if ($a === null || (int)$a["catart_id"] !== $cat["catart_id"]){
+            if ($a === null || !mer_es_del_tipo($a, $cat)){
                 mer_error("Ya existe un artículo con ese nombre en otra categoría. Usa un nombre distinto.");
             }
             $bodega->movimiento($b["bod_id"], $a["art_id"], "entrada", $c, array("motivo" => $motivo));
@@ -240,7 +247,7 @@
             mer_gestor();
             $cat = mer_categoria($mercadeo);
             $b = mer_bodega($mercadeo);
-            $a = mer_articulo($bodega, mer_entero("art_id"), $cat["catart_id"]);
+            $a = mer_articulo($bodega, mer_entero("art_id"), $cat);
             $real = mer_entero("real");
             $motivo = mer_texto("motivo", 300);
             if ($real < 0){ mer_error("La cantidad contada no puede ser negativa."); }
@@ -256,7 +263,7 @@
             mer_gestor();
             $cat = mer_categoria($mercadeo);
             $b = mer_bodega($mercadeo);
-            $a = mer_articulo($bodega, mer_entero("art_id"), $cat["catart_id"]);
+            $a = mer_articulo($bodega, mer_entero("art_id"), $cat);
             $c = mer_cantidad();
             $resp = mer_entero("usu_resp");
             $evento = mer_texto("evento", 200);
@@ -312,7 +319,8 @@
             $s = mer_solicitud($mercadeo, mer_entero("smer_id"));
             echo json_encode(array(
                 "solicitud"   => $s,
-                "equipo"      => $mercadeo->equipo_de($s["smer_id"]),
+                "equipo"      => $mercadeo->equipo_de($s),
+                "choques"     => $mercadeo->choques($s),
                 "personas"    => $mercadeo->personas_de($s["smer_id"]),
                 "seguimiento" => $mercadeo->seguimiento($s["smer_id"]),
                 "puede"       => mer_puede($mercadeo, $s),
@@ -333,6 +341,7 @@
             );
             $renglones = array();
             $personas = array();
+            $bod_id = null;
             if ($tipo === "actividad"){
                 /* Agencia solicitante: una de la lista */
                 $d["sede_id"] = mer_entero("sede_id");
@@ -356,6 +365,7 @@
                 $d["evento"] = $f["fech_evento"]; $d["hora_evento"] = $f["hora_evento"]; $d["devolver"] = $f["fech_devolver"];
                 if ($prestacion){
                     $b = mer_bodega($mercadeo);
+                    $bod_id = (int)$b["bod_id"];
                     $validos = array_map("intval", array_column($mercadeo->articulos($b["bod_id"]), "art_id"));
                     $arts = (array)($_POST["art_id"] ?? array());
                     $cants = (array)($_POST["cantidad"] ?? array());
@@ -395,7 +405,7 @@
                 if ($d["descrip"] === null){ mer_error("Describe el trabajo (medidas, textos, cantidad...)."); }
                 if ($d["requerida"] !== null && $d["requerida"] < date("Y-m-d")){ mer_error("La fecha en que lo necesitas no puede ser pasada."); }
             }
-            $id = $mercadeo->crear($d, $renglones, $personas);
+            $id = $mercadeo->crear($d, $renglones, $personas, $bod_id);
             bitacora("mercadeo_solicitada", "solicitud_mercadeo", $id, mer_folio($id)." · ".$tipo." · ".($d["solicitante"] ? $d["solicitante"]." · " : "").$d["titulo"]);
             if ($tipo === "actividad"){
                 notificar(array_merge($mercadeo->jefes_sede($d["sede_id"]), $mercadeo->gerentes(), $mercadeo->gestores()), "mercadeo_solicitud",
@@ -461,10 +471,10 @@
                 || !$mercadeo->cambiar_estado($s["smer_id"], array($antes), "entregada", $yo, $obs, array("usu_atiende" => $yo))){
                 mer_error("La solicitud no está confirmada o ya se entregó.");
             }
-            $equipo = $mercadeo->equipo_de($s["smer_id"]);
+            $equipo = $mercadeo->equipo_de($s);
             if ($equipo){
                 $b = mer_bodega($mercadeo);
-                $renglones = array_map(function ($e){ return array("art_id" => $e["art_id"], "cantidad" => $e["smeq_cantidad"]); }, $equipo);
+                $renglones = array_map(function ($e){ return array("art_id" => $e["art_id"], "cantidad" => $e["cantidad"]); }, $equipo);
                 $deshacer = function () use ($mercadeo, $s, $antes, $yo){
                     $mercadeo->cambiar_estado($s["smer_id"], array("entregada"), $antes, $yo, "No se pudo entregar: faltó equipo en bodega");
                 };
@@ -476,7 +486,7 @@
                     $deshacer();
                     mer_error("No hay suficientes disponibles de todo el equipo pedido. Revisa las existencias.");
                 }
-                $mercadeo->anotar_prestamos(array_combine(array_column($equipo, "smeq_id"), $ids));
+                $mercadeo->anotar_prestamos(array_combine(array_column($equipo, "evr_id"), $ids));
             }
             bitacora("mercadeo_entregada", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"]).($s["equipo"] ? " · ".$s["equipo"] : ""));
             mer_avisar(array((int)$s["usu_id"]), $s, "Apoyo entregado",
