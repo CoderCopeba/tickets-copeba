@@ -600,7 +600,7 @@ select.cp-control {
 .cp-dialogo h2 { margin: 0; font-family: var(--cp-titulos); font-size: 18px; }
 .cp-dialogo header p { margin: 4px 0 0; font-size: 12.5px; color: var(--cp-texto-suave); }
 .cp-dialogo-cuerpo { padding: 14px 24px 6px; }
-.cp-dialogo footer, .cp-dialogo form > footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px 20px; border-top: 1px solid var(--cp-borde); margin-top: 10px; }
+.cp-dialogo footer, .cp-dialogo form > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 14px 24px 20px; border-top: 1px solid var(--cp-borde); margin-top: 10px; }
 body.cp-con-dialogo::after { content: ""; position: fixed; inset: 0; background: rgba(0, 28, 107, .32); z-index: 800; }
 
 .cp-membresias { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }

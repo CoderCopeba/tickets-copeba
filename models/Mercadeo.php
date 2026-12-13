@@ -159,7 +159,7 @@ class Mercadeo extends Conectar {
                s.smer_observacion, s.arch_id, s.smer_estado, s.smer_estado_obs,
                s.vb_agencia_usu, s.vb_agencia_fech, s.vb_gerencia_usu, s.vb_gerencia_fech, s.vb_mercadeo_usu, s.vb_mercadeo_fech,
                s.usu_atiende, s.fech_crea, s.fech_modi,
-               TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS registro, se.sede_nom,
+               TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS registro, u.usu_usuario AS registro_usuario, se.sede_nom,
                TRIM(CONCAT(COALESCE(t.usu_nom, ''), ' ', COALESCE(t.usu_ape, ''))) AS atiende,
                TRIM(CONCAT(COALESCE(va.usu_nom, ''), ' ', COALESCE(va.usu_ape, ''))) AS vb_agencia,
                TRIM(CONCAT(COALESCE(vg.usu_nom, ''), ' ', COALESCE(vg.usu_ape, ''))) AS vb_gerencia,
@@ -171,7 +171,9 @@ class Mercadeo extends Conectar {
                  WHERE r.eve_id = s.eve_id AND r.evr_estado <> 'cancelado') AS equipo,
                (SELECT GROUP_CONCAT(p.usu_usuario ORDER BY p.usu_usuario SEPARATOR ', ')
                   FROM td_solicitud_mercadeo_persona sp INNER JOIN tm_usuario p ON p.usu_id = sp.usu_id
-                 WHERE sp.smer_id = s.smer_id) AS personas
+                 WHERE sp.smer_id = s.smer_id) AS personas,
+               (SELECT GROUP_CONCAT(CONCAT_WS(' · ', c.smco_nombre, c.smco_telefono) ORDER BY c.smco_id SEPARATOR ', ')
+                  FROM td_solicitud_mercadeo_contacto c WHERE c.smer_id = s.smer_id) AS respaldos
         FROM tm_solicitud_mercadeo s
         INNER JOIN tm_usuario u ON u.usu_id = s.usu_id
         LEFT JOIN tm_sede se ON se.sede_id = s.sede_id
@@ -273,6 +275,7 @@ class Mercadeo extends Conectar {
     }
 
     /* Alta, todo o nada. Una actividad crea su evento (tm_evento) y reserva el equipo en td_evento_recurso.
+       $d["usu_id"]: quien hizo la solicitud; $d["usu_registra"]: quien la subió (queda en el historial).
        $renglones: [art_id => cantidad]; $personas: [usu_id]; $bod_id: bodega de Mercadeo (si hay equipo) */
     public function crear(array $d, array $renglones, array $personas, $bod_id = null){
         $pdo = $this->Conexion();
@@ -285,12 +288,12 @@ class Mercadeo extends Conectar {
                 $pdo->prepare("INSERT INTO tm_evento (eve_nombre, eve_tipo, eve_descrip, area_id, sede_id, eve_lugar, fech_inicio, fech_fin, eve_estado, usu_crea)
                                SELECT ?, 'solicitud externa', ?, (SELECT area_id FROM tm_area WHERE area_nom = ? LIMIT 1), ?, ?, ?, ?, 'planificado', ?")
                     ->execute(array(mb_substr($d["titulo"]." · ".$d["solicitante"], 0, 150), $d["descrip"], AREA_MERCADEO,
-                                    $d["sede_id"], $d["lugar"], $f["inicio"], $f["fin"], (int)$d["usu_id"]));
+                                    $d["sede_id"], $d["lugar"], $f["inicio"], $f["fin"], (int)$d["usu_registra"]));
                 $eve_id = (int)$pdo->lastInsertId();
                 $res = $pdo->prepare("INSERT INTO td_evento_recurso (eve_id, bod_id, art_id, evr_cantidad, fech_salida, fech_devolver, usu_crea)
                                       VALUES (?, ?, ?, ?, ?, ?, ?)");
                 foreach ($renglones as $art_id => $cantidad){
-                    $res->execute(array($eve_id, (int)$bod_id, (int)$art_id, (int)$cantidad, $f["salida"], $f["vuelve"], (int)$d["usu_id"]));
+                    $res->execute(array($eve_id, (int)$bod_id, (int)$art_id, (int)$cantidad, $f["salida"], $f["vuelve"], (int)$d["usu_registra"]));
                 }
             }
             $pdo->prepare("INSERT INTO tm_solicitud_mercadeo
@@ -304,8 +307,10 @@ class Mercadeo extends Conectar {
             $id = (int)$pdo->lastInsertId();
             $per = $pdo->prepare("INSERT INTO td_solicitud_mercadeo_persona (smer_id, usu_id) VALUES (?, ?)");
             foreach ($personas as $usu){ $per->execute(array($id, (int)$usu)); }
+            $con = $pdo->prepare("INSERT INTO td_solicitud_mercadeo_contacto (smer_id, smco_nombre, smco_telefono) VALUES (?, ?, ?)");
+            foreach ($d["respaldos"] ?? array() as $r){ $con->execute(array($id, $r["nombre"], $r["telefono"])); }
             $pdo->prepare("INSERT INTO td_solicitud_mercadeo_seguimiento (smer_id, usu_id, smseg_tipo, smseg_estado, smseg_texto)
-                           VALUES (?, ?, 'estado', 'pendiente', 'Solicitud registrada')")->execute(array($id, (int)$d["usu_id"]));
+                           VALUES (?, ?, 'estado', 'pendiente', 'Solicitud registrada')")->execute(array($id, (int)$d["usu_registra"]));
             $pdo->commit();
             return $id;
         } catch (Exception $e){ $pdo->rollBack(); throw $e; }
@@ -384,6 +389,23 @@ class Mercadeo extends Conectar {
     public function nota($smer_id, $usu_id, $texto){
         $this->anotar($smer_id, $usu_id, "nota", null, $texto);
         $this->ejecutar("UPDATE tm_solicitud_mercadeo SET fech_modi = NOW() WHERE smer_id = ?", array((int)$smer_id));
+    }
+
+    /* Respuesta que hay que informarle por teléfono al solicitante: "aceptada", "rechazada" o null si aún no hay */
+    public static function resultado(array $s){
+        if ($s["smer_tipo"] !== "actividad"){ return null; }
+        if ($s["smer_estado"] === "rechazada"){ return "rechazada"; }
+        return in_array($s["smer_estado"], array("confirmada", "reprogramada", "entregada", "completada"), true) && self::con_vistos($s) ? "aceptada" : null;
+    }
+
+    /* El solicitante contestó la llamada y se le informó el resultado. Una vez por resultado: devuelve false si ya estaba. */
+    public function llamada_contestada($smer_id, $usu_id, $resultado){
+        return $this->ejecutar("INSERT INTO td_solicitud_mercadeo_seguimiento (smer_id, usu_id, smseg_tipo, smseg_estado, smseg_texto)
+            SELECT s.smer_id, ?, 'llamada', ?, ? FROM tm_solicitud_mercadeo s
+            WHERE s.smer_id = ? AND s.est = 1 AND s.smer_tipo = 'actividad'
+              AND NOT EXISTS (SELECT 1 FROM td_solicitud_mercadeo_seguimiento g WHERE g.smer_id = s.smer_id AND g.smseg_tipo = 'llamada' AND g.smseg_estado = ?)",
+            array((int)$usu_id, $resultado, "El solicitante contestó la llamada: se le informó que su solicitud ".($resultado === "aceptada" ? "fue aceptada." : "no fue aceptada."),
+                  (int)$smer_id, $resultado)) > 0;
     }
 
     /* ¿Tiene los tres vistos buenos? */

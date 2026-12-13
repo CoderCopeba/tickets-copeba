@@ -16,7 +16,7 @@ var ESTADOS = {
 var ABIERTAS = ['pendiente', 'revision', 'confirmada', 'reprogramada', 'entregada', 'proceso'];
 var VISTOS = { agencia: 'Jefe de Agencia', gerencia: 'Gerencia', mercadeo: 'Mercadeo' };
 
-function folio(id) { return 'SM-' + ('000' + id).slice(-4); }
+function folio(id) { return 'SM-' + String(id).padStart(4, '0'); }
 function estadoTexto(s) { return (ESTADOS[s.smer_estado] || [s.smer_estado])[0]; }
 function estado(s) {
     if (Number(s.atrasada) === 1) { return $('<span class="cp-estado cerrado">').text('Atrasada').attr('title', 'Pasó la fecha de devolución del equipo'); }
@@ -73,10 +73,10 @@ $(function () {
         id: 'mer_solicitudes', titulo: 'Solicitudes', icono: ICO_SOL,
         descripcion: TODAS ? 'Todas las agencias: actividades y trabajos.' : 'Las que registraste y las de tu agencia.',
         pestanas: pestanas,
-        placeholder: 'Buscar folio, institución, actividad, agencia o contacto…',
+        placeholder: 'Buscar folio, institución, actividad, agencia, solicitante o usuario…',
         buscar: function (s) {
-            return [folio(s.smer_id), s.smer_solicitante, s.smer_titulo, s.smer_lugar, s.smer_contacto, s.smer_telefono,
-                    s.sede_nom, s.registro, apoyosTexto(s), s.equipo, s.personas, estadoTexto(s)].join(' ');
+            return [folio(s.smer_id), s.smer_solicitante, s.smer_titulo, s.smer_lugar, s.smer_contacto, s.smer_telefono, s.respaldos,
+                    s.sede_nom, s.registro, s.registro_usuario, apoyosTexto(s), s.equipo, s.personas, estadoTexto(s)].join(' ');
         },
         columnas: columnas,
         vacio: 'No hay solicitudes en esta vista.',
@@ -88,8 +88,9 @@ $(function () {
             { titulo: 'Fecha de registro', valor: function (s) { return String(s.fech_crea || '').substr(0, 10); } },
             { titulo: 'Agencia', valor: function (s) { return s.sede_nom || ''; } },
             { titulo: 'Institución, persona o grupo', valor: function (s) { return s.smer_solicitante || ''; } },
-            { titulo: 'Contacto', valor: function (s) { return s.smer_contacto || ''; } },
+            { titulo: 'Solicitante', valor: function (s) { return s.smer_contacto || ''; } },
             { titulo: 'Teléfono', valor: function (s) { return s.smer_telefono || ''; } },
+            { titulo: 'Solicitantes de respaldo', valor: function (s) { return s.respaldos || ''; } },
             { titulo: 'Nombre o tipo de actividad', valor: function (s) { return s.smer_titulo; } },
             { titulo: 'Qué piden', valor: apoyosTexto },
             { titulo: 'Fecha requerida', valor: function (s) { return s.fech_requerida || ''; } },
@@ -107,12 +108,19 @@ $(function () {
             { titulo: 'Visto Jefe de Agencia', valor: function (s) { return $.trim(s.vb_agencia || ''); } },
             { titulo: 'Visto Gerencia', valor: function (s) { return $.trim(s.vb_gerencia || ''); } },
             { titulo: 'Visto Mercadeo', valor: function (s) { return $.trim(s.vb_mercadeo || ''); } },
-            { titulo: 'Registró', valor: function (s) { return s.registro; } }
+            { titulo: 'Usuario que hizo la solicitud', valor: function (s) { return s.registro_usuario + ' · ' + s.registro; } }
         ] }
     });
 
     $('#lista').on('click', '[data-ver]', function () { abrirDetalle(Number($(this).attr('data-ver'))); });
-    $('#btn_nueva').on('click', abrirNueva);
+    /* Hasta que lleguen agencias y usuarios no se puede abrir: saldría con las listas vacías */
+    $('#btn_nueva').prop('disabled', true).on('click', abrirNueva);
+    $('#nv_usuario').on('input', mostrarUsuario);
+    $('#btn_respaldo').on('click', respaldo);
+    $('#nv_respaldos').on('click', '[data-quitar]', function () {
+        $(this).closest('.cp-renglon').remove();
+        $('#btn_respaldo').prop('hidden', false);
+    });
     $('#nv_tipos').on('click', 'button', function () { cambiarTipo($(this).data('tipo')); });
     $('#nv_apoyos').on('change', 'input', mostrarSecciones);
     $('#btn_renglon').on('click', function () { renglon(); });
@@ -126,7 +134,7 @@ $(function () {
         if (!$('#nv_requerida').val()) { $('#nv_requerida').val(v).trigger('cp-fecha'); }
         if (!$('#nv_devolver').val()) { $('#nv_devolver').val(diaSiguiente(v)).trigger('cp-fecha'); }
     });
-    $('#nv_telefono').on('input', function () { this.value = this.value.replace(/[^\d]/g, '').slice(0, 8); });
+    $('#form_nueva').on('input', 'input[type="tel"]', function () { this.value = this.value.replace(/[^\d]/g, '').slice(0, 8); });
     $('#form_nueva').on('submit', enviarNueva);
     $('#form_reprogramar').on('submit', enviarReprogramar);
     $('#det_acciones').on('click', '[data-accion]', function () { accion($(this).attr('data-accion'), $(this).attr('data-quien')); });
@@ -151,6 +159,7 @@ function cargar(listo) {
         if (!r || !r.lista) { Copeba.error((r && r.message) || 'No se pudieron cargar las solicitudes.'); return; }
         cat = r;
         lista.datos(r.lista);
+        $('#btn_nueva').prop('disabled', false);
         if (listo) { listo(); }
     }).fail(function (xhr) {
         var r = Copeba.leer(xhr.responseText);
@@ -176,16 +185,38 @@ function abrirNueva() {
     var $p = $('#nv_personas');
     if (!$p.data('select2')) {
         $.each(cat.personas, function (_, u) {
-            $p.append($('<option>').val(u.usu_id).text(u.usu_usuario + ' · ' + $.trim(u.usu_nom + ' ' + (u.usu_ape || ''))));
+            $p.append($('<option>').val(u.usu_id).text(u.usu_usuario + ' · ' + nombreDe(u)));
         });
         $p.select2({ width: '100%', placeholder: 'Buscar por código o nombre…', dropdownParent: $('#dlg_nueva') });
     }
     $p.val(null).trigger('change');
+    mostrarUsuario();
+    $('#nv_respaldos').empty();
+    $('#btn_respaldo').prop('hidden', false);
 
     $('#nv_renglones').empty();
     renglon();
     cambiarTipo('actividad');
     Copeba.dialogo('dlg_nueva');
+}
+
+function nombreDe(u) { return $.trim(u.usu_nom + ' ' + (u.usu_ape || '')); }
+
+/* Debajo del usuario escrito se ve de quién es (o que no existe); el servidor lo vuelve a comprobar */
+function mostrarUsuario() {
+    var v = $.trim($('#nv_usuario').val()).toLowerCase();
+    var u = cat.personas.filter(function (x) { return String(x.usu_usuario || '').toLowerCase() === v; })[0];
+    $('#nv_usuario_nom').text(!v ? 'Escribe tu usuario del sistema.' : u ? '✓ ' + nombreDe(u) : 'Ese usuario no existe todavía. Revisa que esté completo.');
+}
+
+/* Otro nombre u otro teléfono de la misma institución (hasta 5) */
+function respaldo() {
+    $('#nv_respaldos').append($('<div class="cp-renglon" style="grid-template-columns:1fr 1fr 32px">').append(
+        $('<input type="text" class="cp-control" name="respaldo_nombre" maxlength="150" placeholder="Nombre de respaldo" aria-label="Nombre de respaldo">'),
+        $('<input type="tel" class="cp-control" name="respaldo_telefono" maxlength="9" inputmode="numeric" placeholder="Teléfono, 8 dígitos" aria-label="Teléfono de respaldo">'),
+        $('<button type="button" class="cp-icono-btn" data-quitar aria-label="Quitar">').text('×')));
+    $('#nv_respaldos .cp-renglon:last input:first').trigger('focus');
+    $('#btn_respaldo').prop('hidden', $('#nv_respaldos .cp-renglon').length >= 5);
 }
 
 /* Texto de una etiqueta; si es obligatoria lleva el asterisco rojo */
@@ -212,7 +243,7 @@ function mostrarSecciones() {
     $('#form_nueva [data-para="actividad"]').prop('hidden', !act);
     $('#form_nueva [data-para="prestacion"]').prop('hidden', !marcado('prestacion'));
     $('#form_nueva [data-para="presencia"]').prop('hidden', !marcado('presencia'));
-    $('#nv_hora_entrega_lbl').text(marcado('prestacion') ? 'Hora de entrega *' : 'Hora de entrega');
+    etiqueta('#nv_hora_entrega_lbl', 'Hora de entrega', marcado('prestacion'));
     $('#nv_sin_equipo').prop('hidden', cat.articulos.length > 0);
     $('#btn_renglon, #nv_renglones').prop('hidden', !cat.articulos.length);
 }
@@ -233,7 +264,7 @@ function renglon() {
 /* Arma los datos con lo que está a la vista según el tipo y lo marcado; las listas van como nombre[] */
 function datosNueva() {
     var fd = new FormData();
-    var listas = ['art_id', 'cantidad', 'personas', 'apoyos'];
+    var listas = ['art_id', 'cantidad', 'personas', 'apoyos', 'respaldo_nombre', 'respaldo_telefono'];
     $('#form_nueva').find('input, select, textarea').filter(function () {
         return this.name && !$(this).closest('[hidden]').length;
     }).each(function () {
@@ -306,9 +337,16 @@ function pintarDetalle(r) {
     var $dl = $('<dl class="cp-sol-datos">');
     function dato(t, v) { if (v !== null && v !== undefined && $.trim(v) !== '') { $dl.append($('<dt>').text(t), $('<dd>').text(v)); } }
     dato('Agencia', s.sede_nom);
-    dato('Registró', s.registro + ' · ' + Copeba.fecha(s.fech_crea));
+    dato('Usuario que hizo la solicitud', s.registro_usuario + ' · ' + s.registro + ' · ' + Copeba.fecha(s.fech_crea));
+    /* La primera línea del historial es de quien la subió al sistema */
+    var alta = r.seguimiento[0];
+    if (alta && Number(alta.usu_id) !== Number(s.usu_id)) { dato('La subió al sistema', alta.persona); }
+    var llamada = r.seguimiento.filter(function (g) { return g.smseg_tipo === 'llamada'; }).pop();
+    if (r.puede.llamada) { dato('Llamada al solicitante', 'Pendiente de informarle'); }
+    else if (llamada) { dato('Llamada al solicitante', 'Contestó · le informó ' + llamada.persona + ' · ' + Copeba.fecha(llamada.fech_crea) + ' ' + Copeba.hora(llamada.fech_crea)); }
     if (act) {
-        dato('Contacto', [s.smer_contacto, s.smer_telefono].filter(Boolean).join(' · '));
+        dato('Solicitante', [s.smer_contacto, s.smer_telefono].filter(Boolean).join(' · '));
+        dato('Solicitantes de respaldo', s.respaldos);
         dato('Qué piden', apoyosTexto(s));
         dato('Lugar', s.smer_lugar);
         dato('Fecha requerida', fechaHora(s.fech_requerida, s.hora_entrega));
@@ -393,7 +431,7 @@ function pintarDetalle(r) {
     var $h = $('<ul class="cp-pasos-hist">');
     $.each(r.seguimiento, function (_, g) {
         var titulo = g.smseg_tipo === 'nota' ? 'Nota de ' + g.persona
-                   : g.smseg_tipo === 'visto' ? g.persona
+                   : g.smseg_tipo === 'visto' || g.smseg_tipo === 'llamada' ? g.persona
                    : (ESTADOS[g.smseg_estado] || [g.smseg_estado])[0] + ' · ' + g.persona;
         $h.append($('<li>').toggleClass('mal', g.smseg_tipo === 'estado' && ['rechazada', 'cancelada'].indexOf(g.smseg_estado) !== -1).append(
             $('<strong>').text(titulo),
@@ -417,6 +455,7 @@ function pintarDetalle(r) {
     }
     if (p.cancelar) { boton('Cancelar', 'cancelar', 'cp-btn-borde cp-btn-peligro'); }
     if (p.rechazar) { boton('Rechazar', 'rechazar', 'cp-btn-borde cp-btn-peligro'); }
+    if (p.llamada) { boton('El solicitante contestó la llamada', 'llamada', 'cp-btn-primario'); }
     if (p.reprogramar) { boton('Reprogramar', 'reprogramar'); }
     $.each(p.vistos, function (_, q) { boton('Visto bueno · ' + VISTOS[q], 'visto', 'cp-btn-primario', q); });
     if (p.tomar) { boton('Tomar el trabajo', 'tomar', 'cp-btn-primario'); }
@@ -441,6 +480,11 @@ function accion(acc, quien) {
         case 'visto':
             Copeba.confirmar('¿Dar el visto bueno de ' + VISTOS[quien] + ' a ' + folio(id) + '?', function () {
                 enviar('sol_visto', { quien: quien }, 'Visto bueno registrado.');
+            });
+            break;
+        case 'llamada':
+            Copeba.confirmar('¿Confirmas que el solicitante de ' + folio(id) + ' contestó y se le informó que su solicitud ' + (actual.smer_estado === 'rechazada' ? 'NO fue aceptada' : 'fue aceptada') + '?', function () {
+                enviar('sol_llamada', {}, 'Llamada registrada.');
             });
             break;
         case 'reprogramar':

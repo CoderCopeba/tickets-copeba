@@ -129,6 +129,7 @@
                                               || (in_array($e, array("confirmada", "reprogramada"), true) && !$hay_equipo && Mercadeo::con_vistos($s)))
                                            : $e === "proceso"),
             "tomar"       => !$act && $mer && $e === "pendiente",
+            "llamada"     => Mercadeo::resultado($s) !== null,
             "nota"        => true,
         );
     }
@@ -165,7 +166,6 @@
         );
         if ($f["fech_evento"] === null){ mer_error("Elige la fecha de la actividad."); }
         if ($f["fech_evento"] < $hoy){ mer_error("La fecha de la actividad no puede ser pasada."); }
-        if ($f["hora_evento"] === null){ mer_error("Elige la hora de la actividad."); }
         if ($f["fech_requerida"] === null){ mer_error("Elige la fecha requerida (cuándo se entrega el apoyo)."); }
         if ($f["fech_requerida"] < $hoy){ mer_error("La fecha requerida no puede ser pasada."); }
         if ($f["fech_requerida"] > $f["fech_evento"]){ mer_error("La fecha requerida no puede ser después de la actividad."); }
@@ -317,13 +317,19 @@
 
         case "sol_detalle":
             $s = mer_solicitud($mercadeo, mer_entero("smer_id"));
+            $seguimiento = $mercadeo->seguimiento($s["smer_id"]);
+            $puede = mer_puede($mercadeo, $s);
+            /* Si ya se le informó este resultado, no hace falta el botón */
+            foreach ($seguimiento as $g){
+                if ($g["smseg_tipo"] === "llamada" && $g["smseg_estado"] === Mercadeo::resultado($s)){ $puede["llamada"] = false; }
+            }
             echo json_encode(array(
                 "solicitud"   => $s,
                 "equipo"      => $mercadeo->equipo_de($s),
                 "choques"     => $mercadeo->choques($s),
                 "personas"    => $mercadeo->personas_de($s["smer_id"]),
-                "seguimiento" => $mercadeo->seguimiento($s["smer_id"]),
-                "puede"       => mer_puede($mercadeo, $s),
+                "seguimiento" => $seguimiento,
+                "puede"       => $puede,
             ));
             break;
 
@@ -331,9 +337,18 @@
         case "sol_crear":
             $tipo = (string)($_POST["tipo"] ?? "");
             if (!in_array($tipo, Mercadeo::TIPOS_SOLICITUD, true)){ mer_error("Elige si es una actividad o un trabajo."); }
+            /* Quien hizo la solicitud: escribe su usuario (cp01abcd). Quien la sube siempre sale de la sesión. */
+            require_once("../models/Usuario.php");
+            $usuario = mb_strtolower(mer_texto("usu_solicita", 50));
+            if ($usuario === ""){ mer_error("Escribe el usuario que hizo la solicitud (ej. cp01abcd)."); }
+            $solicita = null;
+            foreach ((new Usuario())->directorio() as $u){
+                if (mb_strtolower((string)$u["usu_usuario"]) === $usuario){ $solicita = (int)$u["usu_id"]; break; }
+            }
+            if ($solicita === null){ mer_error("El usuario ".$usuario." no existe o no está activo. Revisa que esté bien escrito."); }
             $d = array(
-                "tipo" => $tipo, "usu_id" => $yo, "sede_id" => null,
-                "solicitante" => null, "contacto" => null, "telefono" => null,
+                "tipo" => $tipo, "usu_id" => $solicita, "usu_registra" => $yo, "sede_id" => null,
+                "solicitante" => null, "contacto" => null, "telefono" => null, "respaldos" => array(),
                 "titulo" => mer_texto("titulo", 200), "apoyos" => null,
                 "descrip" => mer_texto("descrip", 2000) ?: null, "lugar" => null,
                 "requerida" => null, "hora_entrega" => null, "evento" => null, "hora_evento" => null, "devolver" => null,
@@ -352,8 +367,18 @@
                 $d["lugar"] = mer_texto("lugar", 200);
                 if ($d["solicitante"] === ""){ mer_error("Escribe la institución, persona o grupo que pide."); }
                 if ($d["titulo"] === ""){ mer_error("Escribe el nombre o tipo de actividad."); }
-                if ($d["contacto"] === ""){ mer_error("Escribe el nombre del contacto."); }
-                if (!preg_match('/^\d{8}$/', $d["telefono"])){ mer_error("El teléfono del contacto debe tener 8 dígitos."); }
+                if ($d["contacto"] === ""){ mer_error("Escribe el nombre del solicitante."); }
+                if (!preg_match('/^\d{8}$/', $d["telefono"])){ mer_error("El teléfono del solicitante debe tener 8 dígitos."); }
+                /* Solicitantes o teléfonos de respaldo: basta uno de los dos datos por renglón */
+                $tels = (array)($_POST["respaldo_telefono"] ?? array());
+                foreach ((array)($_POST["respaldo_nombre"] ?? array()) as $i => $nombre){
+                    $nombre = mb_substr(trim((string)$nombre), 0, 150);
+                    $tel = preg_replace('/[\s\-]/', "", trim((string)($tels[$i] ?? "")));
+                    if ($nombre === "" && $tel === ""){ continue; }
+                    if ($tel !== "" && !preg_match('/^\d{8}$/', $tel)){ mer_error("El teléfono de respaldo debe tener 8 dígitos."); }
+                    $d["respaldos"][] = array("nombre" => $nombre ?: null, "telefono" => $tel ?: null);
+                }
+                if (count($d["respaldos"]) > 5){ mer_error("Puedes agregar hasta 5 solicitantes de respaldo."); }
                 if ($d["lugar"] === ""){ mer_error("Escribe el lugar de la actividad."); }
                 if ($d["descrip"] === null){ mer_error("Describe lo que piden."); }
                 $apoyos = array_values(array_intersect(array_keys(Mercadeo::APOYOS), array_map("strval", (array)($_POST["apoyos"] ?? array()))));
@@ -398,7 +423,7 @@
                 }
                 $d["arch_id"] = (new Archivo())->guardar($_FILES["archivo"], $yo);
             } else {
-                $mis = $mercadeo->sedes_de($yo);
+                $mis = $mercadeo->sedes_de($solicita);
                 $d["sede_id"] = $mis ? $mis[0] : null;
                 $d["requerida"] = mer_fecha("fech_requerida");
                 if ($d["titulo"] === ""){ mer_error("Escribe qué trabajo necesitas."); }
@@ -406,6 +431,10 @@
                 if ($d["requerida"] !== null && $d["requerida"] < date("Y-m-d")){ mer_error("La fecha en que lo necesitas no puede ser pasada."); }
             }
             $id = $mercadeo->crear($d, $renglones, $personas, $bod_id);
+            if ($solicita !== $yo){
+                notificar(array($solicita), "mercadeo_solicitud", "Se registró una solicitud a tu nombre · ".mer_folio($id), $d["titulo"],
+                          "../SolicitudesMercadeo/?id=".$id, $id);
+            }
             bitacora("mercadeo_solicitada", "solicitud_mercadeo", $id, mer_folio($id)." · ".$tipo." · ".($d["solicitante"] ? $d["solicitante"]." · " : "").$d["titulo"]);
             if ($tipo === "actividad"){
                 notificar(array_merge($mercadeo->jefes_sede($d["sede_id"]), $mercadeo->gerentes(), $mercadeo->gestores()), "mercadeo_solicitud",
@@ -448,8 +477,7 @@
             $obs = mer_texto("obs", 1000);
             if ($obs === ""){ mer_error("Escribe el motivo de la reprogramación."); }
             $f = mer_fechas_actividad(in_array("prestacion", explode(",", (string)$s["smer_apoyos"]), true));
-            $antes = mer_fmt($s["fech_evento"])." ".$s["hora_evento"];
-            $texto = "De ".trim($antes)." a ".mer_fmt($f["fech_evento"])." ".$f["hora_evento"].". ".$obs;
+            $texto = "De ".trim(mer_fmt($s["fech_evento"])." ".$s["hora_evento"])." a ".trim(mer_fmt($f["fech_evento"])." ".$f["hora_evento"]).". ".$obs;
             if (!$mercadeo->cambiar_estado($s["smer_id"], Mercadeo::ANTES_DE_ENTREGAR, "reprogramada", $yo, $texto, $f)){
                 mer_error("Esta solicitud ya no se puede reprogramar.");
             }
@@ -561,6 +589,17 @@
             if (!$mercadeo->cambiar_estado($s["smer_id"], $desde, "cancelada", $yo, $obs)){ mer_error("Ya no se puede cancelar: Mercadeo ya la está atendiendo."); }
             bitacora("mercadeo_cancelada", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"])." · ".$obs);
             mer_avisar(array_merge(mer_interesados($s), $mercadeo->gestores()), $s, "Solicitud cancelada", $obs);
+            mer_ok();
+            break;
+
+        /* El solicitante contestó la llamada de la cooperativa y se le informó si fue aceptada o no.
+           Queda quién le informó, con fecha y hora. */
+        case "sol_llamada":
+            $s = mer_solicitud($mercadeo, mer_entero("smer_id"));
+            if (!mer_puede($mercadeo, $s)["llamada"]){ mer_error("Todavía no hay una respuesta que informarle al solicitante."); }
+            $resultado = Mercadeo::resultado($s);
+            if (!$mercadeo->llamada_contestada($s["smer_id"], $yo, $resultado)){ mer_error("Ya estaba registrado que el solicitante contestó la llamada."); }
+            bitacora("mercadeo_llamada", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"])." · ".$resultado);
             mer_ok();
             break;
 

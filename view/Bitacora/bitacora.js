@@ -14,7 +14,7 @@ var ACCIONES = {
     compra_solicitada: 'Compra solicitada', compra_reenviada: 'Compra reenviada', compra_regularizada: 'Compra regularizada',
     compra_aprobado: 'Compra aprobada', compra_devuelto: 'Compra devuelta', compra_rechazado: 'Compra rechazada', compra_realizada: 'Compra realizada',
     compra_recibida: 'Compra recibida', compra_liquidada: 'Compra liquidada', compra_cancelada: 'Compra cancelada', compra_opcion: 'Compra: opción o cotización', compra_comentario: 'Compra: comentario',
-    mercadeo_solicitada: 'Mercadeo: solicitud', mercadeo_visto: 'Mercadeo: visto bueno', mercadeo_confirmada: 'Mercadeo: confirmada',
+    mercadeo_solicitada: 'Mercadeo: solicitud', mercadeo_visto: 'Mercadeo: visto bueno', mercadeo_llamada: 'Mercadeo: solicitante informado', mercadeo_confirmada: 'Mercadeo: confirmada',
     mercadeo_reprogramada: 'Mercadeo: reprogramada', mercadeo_entregada: 'Mercadeo: apoyo entregado', mercadeo_completada: 'Mercadeo: completada',
     mercadeo_en_proceso: 'Mercadeo: trabajo en proceso', mercadeo_rechazada: 'Mercadeo: rechazada', mercadeo_cancelada: 'Mercadeo: cancelada'
 };

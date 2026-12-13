@@ -47,6 +47,9 @@
                     <button type="button" data-tipo="trabajo">Trabajo interno</button>
                 </div>
 
+                <!-- Quién la hizo: escribe su usuario. El historial guarda aparte qué cuenta la subió -->
+                <div class="cp-campo"><label for="nv_usuario">Usuario que hizo la solicitud <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_usuario" name="usu_solicita" maxlength="50" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ej. cp01abcd" aria-describedby="nv_usuario_nom"><small class="cp-suave" id="nv_usuario_nom" aria-live="polite"></small></div>
+
                 <!-- Actividad -->
                 <div data-para="actividad">
                     <div class="cp-campos-2">
@@ -54,8 +57,12 @@
                         <div class="cp-campo"><label for="nv_solicitante">Institución, persona o grupo <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_solicitante" name="solicitante" maxlength="200" placeholder="Ej. Escuela Oficial Rural Mixta"></div>
                     </div>
                     <div class="cp-campos-2">
-                        <div class="cp-campo"><label for="nv_contacto">Contacto <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_contacto" name="contacto" maxlength="150" placeholder="Nombre de quien pide"></div>
-                        <div class="cp-campo"><label for="nv_telefono">Teléfono del contacto <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="tel" class="cp-control" id="nv_telefono" name="telefono" maxlength="9" inputmode="numeric" placeholder="8 dígitos"></div>
+                        <div class="cp-campo"><label for="nv_contacto">Solicitante <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_contacto" name="contacto" maxlength="150" placeholder="Nombre de la persona que pide"></div>
+                        <div class="cp-campo"><label for="nv_telefono">Teléfono del solicitante <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="tel" class="cp-control" id="nv_telefono" name="telefono" maxlength="9" inputmode="numeric" placeholder="8 dígitos"></div>
+                    </div>
+                    <div class="cp-campo">
+                        <div class="cp-renglones" id="nv_respaldos"></div>
+                        <button type="button" class="cp-btn cp-btn-borde cp-btn-chico" id="btn_respaldo"><?php echo icono("mas", 14, 2); ?> Agregar solicitante o teléfono de respaldo</button>
                     </div>
                 </div>
 
@@ -75,7 +82,7 @@
                 </div>
                 <div class="cp-campos-2" data-para="actividad">
                     <div class="cp-campo"><label for="nv_evento">Fecha de la actividad <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="date" id="nv_evento" name="fech_evento"></div>
-                    <div class="cp-campo"><label for="nv_hora_evento">Hora de la actividad <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="time" id="nv_hora_evento" name="hora_evento"></div>
+                    <div class="cp-campo"><label for="nv_hora_evento">Hora de la actividad (opcional)</label><input type="time" id="nv_hora_evento" name="hora_evento"></div>
                 </div>
 
                 <div data-para="prestacion">
@@ -118,7 +125,7 @@
                 </div>
                 <div class="cp-campos-2">
                     <div class="cp-campo"><label for="rp_evento">Fecha de la actividad <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="date" id="rp_evento" name="fech_evento"></div>
-                    <div class="cp-campo"><label for="rp_hora_evento">Hora de la actividad <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="time" id="rp_hora_evento" name="hora_evento"></div>
+                    <div class="cp-campo"><label for="rp_hora_evento">Hora de la actividad (opcional)</label><input type="time" id="rp_hora_evento" name="hora_evento"></div>
                 </div>
                 <div class="cp-campo" id="rp_devolver_caja"><label for="rp_devolver">Fecha de devolución del equipo <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="date" id="rp_devolver" name="fech_devolver"></div>
                 <div class="cp-campo"><label for="rp_obs">Motivo <span class="cp-obligatorio" aria-hidden="true">*</span></label><textarea class="cp-control" id="rp_obs" name="obs" maxlength="1000" rows="2" placeholder="Ej. El comité movió la feria una semana"></textarea></div>
