@@ -769,6 +769,22 @@ var Copeba = (function ($) {
         resumenTicket(m[1]);
     });
 
+    /* Select2 en español en todas las pantallas (por defecto trae los textos en inglés) */
+    if ($.fn.select2 && $.fn.select2.defaults) {
+        $.fn.select2.defaults.set('language', {
+            noResults: function () { return 'Sin resultados'; },
+            searching: function () { return 'Buscando…'; },
+            loadingMore: function () { return 'Cargando más resultados…'; },
+            errorLoading: function () { return 'No se pudieron cargar los resultados'; },
+            removeAllItems: function () { return 'Quitar todos'; },
+            removeItem: function () { return 'Quitar'; },
+            search: function () { return 'Buscar'; },
+            inputTooShort: function (a) { var n = a.minimum - a.input.length; return 'Escribe ' + n + ' letra' + (n === 1 ? '' : 's') + ' más'; },
+            inputTooLong: function (a) { var n = a.input.length - a.maximum; return 'Borra ' + n + ' letra' + (n === 1 ? '' : 's'); },
+            maximumSelected: function (a) { return 'Solo puedes elegir ' + a.maximum + ' elemento' + (a.maximum === 1 ? '' : 's'); }
+        });
+    }
+
     return {
         exito: exito, aviso: aviso, error: error, confirmar: confirmar, pedirTexto: pedirTexto, dialogo: dialogo,
         leer: leer, enviar: enviar,

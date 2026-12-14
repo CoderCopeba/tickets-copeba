@@ -13,7 +13,10 @@ var ACCIONES = {
     activo_baja: 'Activo dado de baja', activo_donado: 'Activo donado',
     compra_solicitada: 'Compra solicitada', compra_reenviada: 'Compra reenviada', compra_regularizada: 'Compra regularizada',
     compra_aprobado: 'Compra aprobada', compra_devuelto: 'Compra devuelta', compra_rechazado: 'Compra rechazada', compra_realizada: 'Compra realizada',
-    compra_recibida: 'Compra recibida', compra_liquidada: 'Compra liquidada', compra_cancelada: 'Compra cancelada', compra_opcion: 'Compra: opción o cotización', compra_comentario: 'Compra: comentario'
+    compra_recibida: 'Compra recibida', compra_liquidada: 'Compra liquidada', compra_cancelada: 'Compra cancelada', compra_opcion: 'Compra: opción o cotización', compra_comentario: 'Compra: comentario',
+    mercadeo_solicitada: 'Mercadeo: solicitud', mercadeo_visto: 'Mercadeo: visto bueno', mercadeo_editada: 'Mercadeo: solicitud editada', mercadeo_llamada: 'Mercadeo: solicitante informado', mercadeo_confirmada: 'Mercadeo: confirmada',
+    mercadeo_reprogramada: 'Mercadeo: reprogramada', mercadeo_entregada: 'Mercadeo: apoyo entregado', mercadeo_completada: 'Mercadeo: completada',
+    mercadeo_en_proceso: 'Mercadeo: trabajo en proceso', mercadeo_rechazada: 'Mercadeo: rechazada', mercadeo_cancelada: 'Mercadeo: cancelada'
 };
 var GRUPOS = [
     { texto: 'Todo', filtro: null },
@@ -21,6 +24,7 @@ var GRUPOS = [
     { texto: 'Usuarios y permisos', filtro: function (b) { return /^(usuario|area|permiso|config)/.test(b.bit_accion); } },
     { texto: 'Bodega', filtro: function (b) { return /^(bodega|activo)/.test(b.bit_accion); } },
     { texto: 'Compras', filtro: function (b) { return /^compra/.test(b.bit_accion); } },
+    { texto: 'Mercadeo', filtro: function (b) { return /^mercadeo/.test(b.bit_accion); } },
     { texto: 'Documentos y remota', filtro: function (b) { return /^(documento|remota)/.test(b.bit_accion); } }
 ];
 
