@@ -128,6 +128,8 @@ $(function () {
     });
     $('#nv_tipos').on('click', 'button', function () { cambiarTipo($(this).data('tipo')); });
     $('#nv_apoyos').on('change', 'input', mostrarSecciones);
+    /* La Q ya está fija en el campo: si la escriben, se quita */
+    $('#nv_monto').on('input', function () { if (/q/i.test(this.value)) { this.value = this.value.replace(/q/gi, ''); } });
     $('#btn_renglon').on('click', function () { renglon(); });
     $('#nv_renglones').on('click', '[data-quitar]', function () {
         if ($('#nv_renglones .cp-renglon').length > 1) { $(this).closest('.cp-renglon').remove(); }

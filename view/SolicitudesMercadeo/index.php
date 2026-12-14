@@ -93,7 +93,7 @@
 
                 <div class="cp-campo" data-para="donacion">
                     <label for="nv_monto">Monto de la donación en quetzales (opcional)</label>
-                    <input type="text" class="cp-control" id="nv_monto" name="monto" maxlength="15" inputmode="decimal" autocomplete="off" placeholder="Ej. 1,500.00" style="max-width:220px" aria-describedby="nv_monto_ayuda">
+                    <span class="cp-moneda"><input type="text" class="cp-control" id="nv_monto" name="monto" maxlength="15" inputmode="decimal" autocomplete="off" placeholder="1,500.00" aria-describedby="nv_monto_ayuda"></span>
                     <small class="cp-suave cp-bloque" id="nv_monto_ayuda">Si piden cosas y no dinero, déjalo vacío y explícalo en la descripción.</small>
                 </div>
 
