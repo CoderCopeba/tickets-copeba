@@ -701,5 +701,10 @@
         if ($e->getCode() === "42S02"){
             mer_error("Falta aplicar en la base la migración 2026-12-11_mercadeo.sql (avisa a Informática).");
         }
+        /* 42S22 = falta una columna: queda una migración posterior de Mercadeo sin aplicar */
+        if ($e->getCode() === "42S22"){
+            error_log("Mercadeo: ".$e->getMessage());
+            mer_error("Falta aplicar en la base una migración de Mercadeo (avisa a Informática; el diagnóstico dice cuál).");
+        }
         throw $e;
     }
