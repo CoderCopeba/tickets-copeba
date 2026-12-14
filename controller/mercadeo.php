@@ -479,7 +479,7 @@
             ));
             break;
 
-        /* Registrar. Actividad: la agencia, con la carta en PDF. Trabajo: cualquiera. */
+        /* Registrar (Atención al Asociado o Mercadeo). Una actividad lleva la carta en PDF o foto. */
         case "sol_crear":
             if (!tiene_permiso("mercadeo_solicitar")){ auth_denegar(403, "ajax", "Las solicitudes a Mercadeo las registra Atención al Asociado."); }
             $tipo = (string)($_POST["tipo"] ?? "");

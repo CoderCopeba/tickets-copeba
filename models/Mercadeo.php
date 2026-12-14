@@ -408,6 +408,8 @@ class Mercadeo extends Conectar {
        Devuelve true si cambió. */
     public function cambiar_estado($smer_id, array $desde, $hacia, $usu_id, $obs = null, array $campos = array()){
         $permitidas = array("usu_atiende", "fech_requerida", "hora_entrega", "fech_evento", "hora_evento", "fech_devolver");
+        /* La columna admite 1000 caracteres; al reprogramar, el motivo lleva delante las fechas */
+        $obs = $obs === null ? null : mb_substr((string)$obs, 0, 1000);
         $set = "smer_estado = ?, smer_estado_obs = ?, fech_modi = NOW()";
         $p = array($hacia, $obs);
         foreach ($campos as $col => $valor){
