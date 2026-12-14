@@ -52,6 +52,15 @@
         if ($a === null){ bod_error("Elige un artículo."); }
         return $a;
     }
+    /* Si quedó en el mínimo o debajo, avisa a quienes manejan la bodega */
+    function bod_avisar_minimo(Bodega $bodega, array $b, array $a){
+        foreach ($bodega->existencias($b["bod_id"]) as $x){
+            if ((int)$x["art_id"] === (int)$a["art_id"] && (int)$x["bajo"] === 1){
+                notificar($bodega->encargados($b["bod_id"]), "stock_bajo", "Queda poco: ".$a["art_nom"],
+                          "Existencia ".$x["exi_cantidad"]." (mínimo ".$x["exi_minimo"].") en ".$b["bod_nom"].". Hay que comprar más.", "../Bodega/?bod=".(int)$b["bod_id"], $b["bod_id"]);
+            }
+        }
+    }
     function bod_cantidad(){
         $c = bod_entero("cantidad");
         if ($c <= 0 || $c > 100000){ bod_error("La cantidad debe ser mayor que cero."); }
@@ -72,6 +81,7 @@
                 "todas"       => $bodega->todas(),
                 "categorias"  => $bodega->categorias(),
                 "articulos"   => $bodega->articulos(),
+                "cuentas"     => $bodega->cuentas(),
                 "personas"    => (new Usuario())->directorio(),
                 "areas"       => array_map(function ($a){ return array("area_id" => $a["area_id"], "area_nom" => $a["area_nom"]); }, (new Area())->areas()),
                 "sedes"       => array_map(function ($s){ return array("sede_id" => $s["sede_id"], "sede_nom" => $s["sede_nom"]); }, (new Area())->sedes()),
@@ -117,7 +127,38 @@
             $nom = bod_texto("art_nom", 150);
             if (!$bodega->categoria_existe($cat)){ bod_error("Elige la categoría."); }
             if ($nom === ""){ bod_error("Escribe el nombre del artículo."); }
-            $id = $bodega->asegurar_articulo($cat, $nom, bod_texto("art_unidad", 20) ?: "unidad", bod_dinero("art_precio_ref"));
+            $b = bod_mia($bodega, bod_entero("bod_id"));
+            $c = bod_cantidad();
+            $area = bod_entero("para_area");
+            $costo = bod_dinero("art_precio_ref");
+            if ($costo === null && trim((string)($_POST["art_precio_ref"] ?? "")) !== ""){ bod_error("El costo no es válido."); }
+            $origen = (string)($_POST["origen"] ?? "");
+            if (!in_array($origen, array("Compra", "Existencia inicial", "Donación recibida"), true)){ bod_error("Indica de dónde viene."); }
+            /* ¿Queda en una bodega (la mía u otra agencia) o se usa de una vez en un área? */
+            if (($_POST["destino_tipo"] ?? "") === "uso"){
+                if ($area <= 0){ bod_error("Elige el área que lo va a usar."); }
+                $destino = array("area" => $area);
+            } else {
+                $otra = $bodega->bodega(bod_entero("destino") ?: (int)$b["bod_id"]);
+                if ($otra === null){ bod_error("Elige la bodega donde queda."); }
+                $destino = array("bodega" => (int)$otra["bod_id"]);
+                /* Si también maneja la otra bodega, entra directo ahí (sin traslado) */
+                if ($destino["bodega"] !== (int)$b["bod_id"] && $bodega->maneja($yo, es_admin(), $destino["bodega"])){ $b = $otra; }
+            }
+            $cta = bod_entero("cta_id") ?: null;
+            if ($cta !== null && !$bodega->cuenta_valida($cta, array("anticipado", "gasto"))){ bod_error("La cuenta contable no es válida."); }
+            $nota = bod_texto("nota", 200);
+            $extra = array("motivo" => $origen.($nota !== "" ? " · ".$nota : ""), "para_area" => $area > 0 ? $area : null, "cta_id" => $cta, "costo" => $costo,
+                           "proveedor" => bod_texto("proveedor", 120) ?: null, "factura" => bod_texto("factura", 40) ?: null, "fech_compra" => bod_fecha("fech_compra"));
+            $id = $bodega->asegurar_articulo($cat, $nom, bod_texto("art_unidad", 20) ?: "unidad", $costo);
+            $a = bod_articulo($bodega, $id);
+            $bodega->ingresar($b["bod_id"], $a["art_id"], $c, $extra, $destino);
+            if (isset($destino["bodega"]) && bod_entero("minimo") > 0){ $bodega->fijar_minimo($destino["bodega"], $a["art_id"], bod_entero("minimo")); }
+            bitacora("bodega_entrada", "bodega", $destino["bodega"] ?? $b["bod_id"], "+".$c." ".$a["art_nom"].(isset($destino["area"]) ? " · uso inmediato" : ""));
+            if (isset($destino["bodega"]) && $destino["bodega"] !== (int)$b["bod_id"]){
+                notificar($bodega->encargados($destino["bodega"]), "bodega_traslado", "Te enviaron ".$c." ".$a["art_nom"],
+                          "Desde ".$b["bod_nom"], "../Bodega/?bod=".$destino["bodega"], $destino["bodega"]);
+            }
             bod_ok(array("art_id" => $id, "articulos" => $bodega->articulos()));
             break;
 
@@ -147,6 +188,7 @@
                 "para_usu" => $para ?: null, "para_area" => $area ?: null, "campania" => $campania ?: null, "motivo" => $motivo ?: null));
             if ($id === false){ bod_error("No hay suficiente existencia de ".$a["art_nom"]."."); }
             bitacora("bodega_salida", "bodega", $b["bod_id"], "-".$c." ".$a["art_nom"].($campania ? " · campaña ".$campania : ""));
+            bod_avisar_minimo($bodega, $b, $a);
             bod_ok();
             break;
 
@@ -173,6 +215,7 @@
                 bod_error("No hay suficiente existencia de ".$a["art_nom"].".");
             }
             bitacora("bodega_traslado", "bodega", $b["bod_id"], $c." ".$a["art_nom"]." → ".$destino["bod_nom"]);
+            bod_avisar_minimo($bodega, $b, $a);
             notificar($bodega->encargados($destino["bod_id"]), "bodega_traslado", "Te enviaron ".$c." ".$a["art_nom"],
                       "Desde ".$b["bod_nom"], "../Bodega/?bod=".(int)$destino["bod_id"], $destino["bod_id"]);
             bod_ok();
@@ -237,10 +280,33 @@
                 "act_equipo"      => strtoupper(bod_texto("act_equipo", 40)) ?: null,
                 "act_rustdesk_id" => preg_replace('/\D/', '', bod_texto("act_rustdesk_id", 20)) ?: null,
                 "fech_compra"     => bod_fecha("fech_compra"),
+                "bod_id"          => null,
+                "act_condicion"   => in_array($_POST["act_condicion"] ?? "", Bodega::CONDICIONES, true) ? $_POST["act_condicion"] : "bueno",
+                "act_datos"       => null,
+                "act_proveedor"   => bod_texto("act_proveedor", 120) ?: null,
+                "act_factura"     => bod_texto("act_factura", 40) ?: null,
+                "cta_id"          => bod_entero("cta_id") ?: null,
             );
+            /* En bodega: la agencia es la de esa bodega */
+            if ($d["act_estado"] === "bodega"){
+                $guardado = $bodega->bodega(bod_entero("bod_id"));
+                if ($guardado === null){ bod_error("Elige en qué bodega está guardado."); }
+                $d["bod_id"] = (int)$guardado["bod_id"]; $d["sede_id"] = (int)$guardado["sede_id"];
+            }
+            if ($d["cta_id"] !== null && !$bodega->cuenta_valida($d["cta_id"], array("activo_fijo"))){ bod_error("La cuenta contable no es válida."); }
+            /* Solo los datos que corresponden a la categoría */
+            $categoria = null;
+            foreach ($bodega->categorias() as $x){ if ((int)$x["catart_id"] === (int)$d["catart_id"]){ $categoria = $x["catart_nom"]; } }
+            $datos = array();
+            foreach (Bodega::DATOS_ACTIVO[$categoria] ?? array() as $clave => $campo){
+                $v = trim(mb_substr((string)($_POST["datos"][$clave] ?? ""), 0, 120));
+                if ($v === "" || (is_array($campo[1]) && !in_array($v, $campo[1], true))){ continue; }
+                $datos[$clave] = $clave === "placa" ? mb_strtoupper($v) : $v;
+            }
+            if ($datos){ $d["act_datos"] = json_encode($datos, JSON_UNESCAPED_UNICODE); }
             if ($d["act_descrip"] === ""){ bod_error("Describe el activo (ej. Laptop Dell Latitude 5430)."); }
             if ($d["sede_id"] === null){ bod_error("Elige la agencia o sede donde está."); }
-            if ($d["catart_id"] !== null && !$bodega->categoria_existe($d["catart_id"])){ bod_error("La categoría no es válida."); }
+            if ($d["catart_id"] !== null && $categoria === null){ bod_error("La categoría no es válida."); }
             try {
                 if ($id > 0){
                     if ($bodega->activo($id) === null){ bod_error("El activo no existe."); }
@@ -302,13 +368,17 @@
             $motivo = bod_texto("motivo", 500);
             $acta = bod_texto("acta", 40);
             if ($tipo === "donado" && $destino === ""){ bod_error("Escribe la institución o escuela que lo recibe."); }
+            $causa = in_array($_POST["causa"] ?? "", Bodega::CAUSAS_BAJA, true) ? $_POST["causa"] : null;
+            if ($tipo === "baja" && $causa === null){ bod_error("Elige por qué se da de baja."); }
             if ($motivo === ""){ bod_error("Escribe el motivo."); }
             if ($acta === ""){ bod_error("Escribe el número de acta."); }
             require_once("../models/Archivo.php");
             $hay = isset($_FILES["acta_archivo"]) && $_FILES["acta_archivo"]["error"] !== UPLOAD_ERR_NO_FILE;
             if ($hay && ($m = Archivo::validar($_FILES["acta_archivo"])) !== null){ bod_error("Acta: ".$m); }
             $arch = $hay ? (new Archivo())->guardar($_FILES["acta_archivo"], $yo) : null;
-            if (!$bodega->dar_baja($act["act_id"], $tipo, $destino ?: null, $motivo, $acta, $arch)){ bod_error("Este activo ya estaba dado de baja."); }
+            /* Lo que todavía valía en libros (si no se deprecia o falta la fecha, su costo) */
+            $valor = Bodega::depreciar($act)["valor_actual"] ?? $act["act_valor"];
+            if (!$bodega->dar_baja($act["act_id"], $tipo, $destino ?: null, $motivo, $acta, $arch, $tipo === "baja" ? $causa : null, $valor)){ bod_error("Este activo ya estaba dado de baja."); }
             bitacora($tipo === "donado" ? "activo_donado" : "activo_baja", "activo", $act["act_id"], $act["act_codigo"]." · acta ".$acta);
             bod_ok();
             break;
@@ -352,13 +422,7 @@
             }
             $ticket->insert_evento($tick_id, $yo, "Se entregó ".$c." ".$a["art_unidad"]." de ".$a["art_nom"]." (".$b["bod_nom"].")");
             bitacora("bodega_salida", "bodega", $b["bod_id"], "-".$c." ".$a["art_nom"]." · ticket ".$tick_id);
-            /* Si quedó en el mínimo o debajo, avisa a quienes manejan la bodega */
-            foreach ($bodega->existencias($b["bod_id"]) as $x){
-                if ((int)$x["art_id"] === (int)$a["art_id"] && (int)$x["bajo"] === 1){
-                    notificar($bodega->encargados($b["bod_id"]), "stock_bajo", "Queda poco: ".$a["art_nom"],
-                              "Existencia ".$x["exi_cantidad"]." (mínimo ".$x["exi_minimo"].") en ".$b["bod_nom"], "../Bodega/?bod=".(int)$b["bod_id"], $b["bod_id"]);
-                }
-            }
+            bod_avisar_minimo($bodega, $b, $a);
             bod_ok();
             break;
 

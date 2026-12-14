@@ -102,7 +102,7 @@ var Copeba = (function ($) {
         if ($f.length) { $f.trigger('focus'); }
     }
     $(document).on('keydown', function (e) {
-        if (e.key === 'Escape' && !$('.sweet-alert.visible').length) {
+        if (e.key === 'Escape' && !$('.sweet-alert.visible').length && !$(e.target).is('option')) {   /* en una lista desplegada, Esc solo cierra la lista */
             var abiertos = $('dialog.cp-dialogo[open]');
             if (abiertos.length) { abiertos.last()[0].close(); }
         }
@@ -295,6 +295,31 @@ var Copeba = (function ($) {
         );
     }
 
+    /* Abre un panel junto a su botón por encima de todo (capa superior del navegador): no lo recorta
+       la ventana que lo contiene. Devuelve false si el navegador no lo permite. */
+    function flotar($boton, $panel) {
+        var p = $panel[0];
+        if (!p.showPopover) { return false; }
+        p.setAttribute('popover', 'manual');
+        $panel.prop('hidden', false);
+        if (!p.matches(':popover-open')) { p.showPopover(); }
+        var r = $boton[0].getBoundingClientRect(), an = p.offsetWidth, al = p.offsetHeight;
+        var abajo = r.bottom + 6, arriba = r.top - 6 - al;
+        var y = abajo + al <= window.innerHeight - 8 || arriba < 8 ? Math.min(abajo, window.innerHeight - al - 8) : arriba;
+        $panel.css({ position: 'fixed', margin: 0, right: 'auto', bottom: 'auto',
+            left: Math.max(8, Math.min(r.left, window.innerWidth - an - 8)), top: Math.max(8, y) });
+        /* Si la página o la ventana se desplaza, el panel ya no estaría junto al botón */
+        function alMover(e) {
+            if (e.target !== window && p.contains(e.target)) { return; }
+            document.removeEventListener('scroll', alMover, true);
+            window.removeEventListener('resize', alMover);
+            $panel.prop('hidden', true);
+        }
+        document.addEventListener('scroll', alMover, true);
+        window.addEventListener('resize', alMover);
+        return true;
+    }
+
     /* ---------- Calendario propio para <input type="date"> ----------
        El calendario del navegador solo avanza con la rueda y no muestra bien en qué
        mes vas. Este muestra siempre mes y año (con listas para saltar a cualquiera),
@@ -387,6 +412,11 @@ var Copeba = (function ($) {
             visto = deIso($in.val()) || deIso(otraFecha()) || new Date();
             visto.setDate(1);
             pintar();
+            if (flotar($boton, $panel)) {
+                var dia0 = $rejilla.find('.elegido, .hoy')[0];
+                if (dia0) { dia0.focus({ preventScroll: true }); }
+                return;
+            }
             $panel.removeClass('arriba').prop('hidden', false);
             /* Si no cabe debajo (dentro de la ventana o del cuadro que lo contiene),
                se abre hacia arriba: así la pantalla no salta para mostrarlo */
@@ -432,7 +462,7 @@ var Copeba = (function ($) {
         $rejilla.on('mouseleave', function () { if (!$panel.prop('hidden')) { pintar(); } });
         $panel.on('click', '[data-accion="hoy"]', function () { elegir(aIso(new Date())); });
         $panel.on('click', '[data-accion="borrar"]', function () { elegir(''); });
-        $panel.on('keydown', function (e) { if (e.key === 'Escape') { cerrar(); $boton.trigger('focus'); } });
+        $panel.on('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); cerrar(); $boton.trigger('focus'); } });
         $(document).on('mousedown', function (e) {
             if (!$panel.prop('hidden') && !$(e.target).closest($panel.add($boton)).length) { cerrar(); }
         });
@@ -535,6 +565,7 @@ var Copeba = (function ($) {
         function abrir() {
             t = leer() || { h: 8, m: 0, p: 'am' };
             modo = 'h'; pintar();
+            if (flotar($boton, $panel)) { $cajaH[0].focus({ preventScroll: true }); return; }
             $panel.removeClass('arriba izquierda').prop('hidden', false);
             if ($panel[0].getBoundingClientRect().left < 8) { $panel.addClass('izquierda'); }
             var caja = $boton[0].getBoundingClientRect(), alto = $panel.outerHeight() + 8;
@@ -562,7 +593,7 @@ var Copeba = (function ($) {
         });
         $panel.on('click', '[data-accion="cancelar"]', cerrar);
         $panel.on('click', '[data-accion="borrar"]', function () { $in.val('').trigger('change'); mostrarValor(); cerrar(); });
-        $panel.on('keydown', function (e) { if (e.key === 'Escape') { cerrar(); } });
+        $panel.on('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); cerrar(); } });
         $boton.on('click', function () { if ($panel.prop('hidden')) { abrir(); } else { cerrar(); } });
         $(document).on('mousedown', function (e) {
             if (!$panel.prop('hidden') && !$(e.target).closest($panel.add($boton)).length) { $panel.prop('hidden', true); }
