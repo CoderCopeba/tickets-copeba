@@ -381,8 +381,12 @@ body.with-side-menu .section-header .breadcrumb { margin: 4px 0 0; padding: 0; b
 .cp-encabezado-nota { margin: 0; font-size: 12.5px; color: var(--cp-texto-suave); }
 .cp-con-linea { padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--cp-borde); }
 .cp-campo { margin-bottom: 18px; }
+/* Select2 dentro de un diálogo: la lista se ancla a su campo (dropdownParent); si se ancla al diálogo, sale corrida al bajar */
+.cp-campo-lista { position: relative; }
 .cp-campo > label:not(.cp-adjuntos),
 .cp-etiqueta { display: block; margin-bottom: 7px; font-size: 12.5px; font-weight: 700; color: var(--cp-texto); }
+/* Campo obligatorio: <span class="cp-obligatorio" aria-hidden="true">*</span> después del texto de la etiqueta */
+.cp-obligatorio { color: var(--cp-rojo); font-weight: 700; }
 .cp-campos-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .cp-control {
     width: 100%;
@@ -598,7 +602,7 @@ select.cp-control {
 .cp-dialogo h2 { margin: 0; font-family: var(--cp-titulos); font-size: 18px; }
 .cp-dialogo header p { margin: 4px 0 0; font-size: 12.5px; color: var(--cp-texto-suave); }
 .cp-dialogo-cuerpo { padding: 14px 24px 6px; }
-.cp-dialogo footer, .cp-dialogo form > footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px 20px; border-top: 1px solid var(--cp-borde); margin-top: 10px; }
+.cp-dialogo footer, .cp-dialogo form > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 14px 24px 20px; border-top: 1px solid var(--cp-borde); margin-top: 10px; }
 body.cp-con-dialogo::after { content: ""; position: fixed; inset: 0; background: rgba(0, 28, 107, .32); z-index: 800; }
 
 .cp-membresias { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
@@ -1290,11 +1294,26 @@ html[data-tema="oceano"] { --cp-resalte: #2ee6c5; --cp-resalte-texto: #05201b; -
 .select2-container .select2-selection--single .select2-selection__arrow::before { border-color: transparent transparent var(--cp-texto-suave) transparent !important; }
 .select2-container .select2-selection--single .select2-selection__arrow::after { border-color: var(--cp-texto-suave) transparent transparent transparent !important; }
 .select2-container .select2-selection--single .select2-selection__arrow b { border-top-color: var(--cp-texto-suave) !important; }
+/* Varias personas a la vez (p. ej. personal que va a una actividad): fichas discretas como .cp-chip */
+.select2-container .select2-selection--multiple .select2-selection__rendered { padding: 2px 8px 6px !important; }
+.select2-container .select2-selection--multiple .select2-selection__choice {
+    background: var(--cp-fondo-suave) !important; border: 1px solid var(--cp-borde) !important; color: var(--cp-texto) !important;
+    border-radius: 6px !important; font-size: 12.5px !important; font-weight: 500 !important; padding: 3px 8px !important; margin: 4px 6px 0 0 !important;
+    display: inline-flex !important; align-items: center; flex-direction: row;
+}
+.select2-container .select2-selection--multiple .select2-selection__choice__remove {
+    position: static !important; order: -1; float: none !important; border: 0 !important; background: none !important; padding: 0 !important;
+    color: var(--cp-texto-suave) !important; font-size: 15px !important; line-height: 1 !important; margin-right: 6px !important;
+}
+.select2-container .select2-selection--multiple .select2-selection__choice__remove:hover { color: var(--cp-texto) !important; }
 .select2-container .select2-selection__clear { color: var(--cp-texto-suave); margin-right: 6px; font-size: 16px; }
 .select2-container--focus .select2-selection, .select2-container--open .select2-selection {
     border-color: var(--cp-verde-oscuro) !important; box-shadow: 0 0 0 3px rgba(11, 74, 43, .12);
 }
 .select2-dropdown { background: var(--cp-tarjeta) !important; color: var(--cp-texto) !important; border: 1px solid var(--cp-borde) !important; border-radius: 8px !important; overflow: hidden; }
+/* Lista múltiple vacía: el texto guía se ve completo aunque se haya creado oculta */
+.select2-selection--multiple .select2-search--inline:only-child,
+.select2-selection--multiple .select2-search--inline:only-child .select2-search__field { width: 100% !important; }
 .select2-search--dropdown .select2-search__field {
     background: var(--cp-fondo-suave) !important; color: var(--cp-texto) !important; border: 1px solid var(--cp-borde) !important; border-radius: 6px; padding: 6px 10px;
 }
