@@ -82,10 +82,54 @@ class Bodega extends Conectar {
 
     /* ---------- Catálogo ---------- */
 
+    /* Para qué sirve cada categoría. Artículos: se gastan o entregan por cantidad.
+       Activos: duran y se controlan uno por uno. La que no esté aquí sirve para ambos. */
+    const SOLO_ARTICULOS = array("Papelería y útiles", "Suministros de impresión", "Accesorios de cómputo", "Limpieza e higiene", "Uniformes", "Promocionales");
+    const SOLO_ACTIVOS   = array("Equipo de cómputo", "Mobiliario", "Vehículos");
+
+    /* Datos propios de cada categoría de activo: clave => [etiqueta, opciones o ejemplo].
+       Se guardan en tm_activo.act_datos (JSON). Para agregar un campo basta ponerlo aquí. */
+    const DATOS_ACTIVO = array(
+        "Vehículos" => array(
+            "placa" => array("Número de placa", "Ej. P-123ABC"), "color" => array("Color", ""), "anio" => array("Año del modelo", "Ej. 2022"),
+            "chasis" => array("Número de chasis (VIN)", ""), "motor" => array("Número de motor", ""),
+            "combustible" => array("Combustible", array("Gasolina", "Diésel", "Híbrido", "Eléctrico")),
+            "kilometraje" => array("Kilometraje", "Ej. 45,000"), "propietario" => array("Papeles a nombre de", "Ej. Cooperativa Copeba, R.L."),
+            "papeles" => array("¿Papeles en regla?", array("Sí, todo en regla", "En trámite", "No, falta algo")),
+            "papeles_nota" => array("Qué papeles falta o están en trámite", "Ej. Traspaso, tarjeta de circulación"),
+            "circulacion" => array("Impuesto de circulación pagado (año)", "Ej. 2026"), "seguro" => array("Seguro y póliza", "")),
+        "Equipo de cómputo" => array(
+            "procesador" => array("Procesador", "Ej. Intel Core i5"), "ram" => array("Memoria RAM", "Ej. 16 GB"), "disco" => array("Disco", "Ej. SSD 512 GB"),
+            "sistema" => array("Sistema operativo", "Ej. Windows 11 Pro"), "color" => array("Color", ""), "accesorios" => array("Se entregó con", "Ej. Cargador, mochila")),
+        "Mobiliario" => array("material" => array("Material", "Ej. Melamina, metal"), "color" => array("Color", ""), "medidas" => array("Medidas", "Ej. 1.20 × 0.60 m")),
+        "Utilería" => array("color" => array("Color", ""), "medidas" => array("Medidas o capacidad", "Ej. 3 × 3 m"), "piezas" => array("Piezas que lo forman", "Ej. Lona, 4 tubos, estuche")),
+        "Mantenimiento y ferretería" => array("potencia" => array("Potencia o voltaje", "Ej. 1500 W, 110 V"), "color" => array("Color", ""), "piezas" => array("Accesorios incluidos", "")),
+        "Material publicitario" => array("medidas" => array("Medidas", "Ej. 0.80 × 2 m"), "material" => array("Material", ""), "diseno" => array("Diseño o campaña", "")),
+        "Otros" => array("color" => array("Color", ""), "medidas" => array("Medidas o capacidad", ""), "potencia" => array("Potencia o voltaje", "Ej. 110 V")),
+    );
+    const CONDICIONES = array("nuevo", "bueno", "regular", "malo", "danado");
+    const CAUSAS_BAJA = array("danado", "perdido", "robado", "obsoleto", "vendido", "otro");
+
     public function categorias(){
-        return $this->todos("SELECT c.catart_id, c.catart_nom, c.area_revisa_id, c.catart_presta, c.catart_depreciacion, a.area_nom AS area_revisa
+        $filas = $this->todos("SELECT c.catart_id, c.catart_nom, c.area_revisa_id, c.catart_presta, c.catart_depreciacion, c.cta_articulo, c.cta_activo, a.area_nom AS area_revisa
                              FROM tm_categoria_articulo c LEFT JOIN tm_area a ON a.area_id = c.area_revisa_id
                              WHERE c.est = 1 ORDER BY c.catart_id");
+        foreach ($filas as &$f){
+            $f["para_articulo"] = !in_array($f["catart_nom"], self::SOLO_ACTIVOS, true);
+            $f["campos"]        = self::DATOS_ACTIVO[$f["catart_nom"]] ?? new stdClass();
+            $f["para_activo"]   = !in_array($f["catart_nom"], self::SOLO_ARTICULOS, true);
+        }
+        unset($f);
+        return $filas;
+    }
+
+    /* Cuentas contables: anticipado (se gasta al entregarse), gasto (uso inmediato) y activo_fijo (se deprecia) */
+    public function cuentas(){
+        return $this->todos("SELECT cta_id, cta_codigo, cta_nom, cta_tipo, cta_gasto FROM tm_cuenta_contable WHERE est = 1 ORDER BY cta_tipo, cta_id");
+    }
+    public function cuenta_valida($cta_id, array $tipos){
+        $f = $this->fila("SELECT cta_tipo FROM tm_cuenta_contable WHERE cta_id = ? AND est = 1", array((int)$cta_id));
+        return $f !== null && in_array($f["cta_tipo"], $tipos, true);
     }
 
     public function articulos(){
@@ -169,12 +213,16 @@ class Bodega extends Conectar {
         $s->execute(array((int)$cantidad, (int)$bod_id, (int)$art_id, (int)$cantidad));
         if ($s->rowCount() === 0){ return false; }
         $pdo->prepare("INSERT INTO td_movimiento (bod_id, art_id, mov_tipo, mov_cantidad, mov_para_usu, mov_para_area, mov_bod_otra,
-                                                  tick_id, sol_id, mov_campania, mov_motivo, usu_crea)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                                                  tick_id, sol_id, mov_campania, mov_motivo, usu_crea,
+                                                  mov_costo, mov_proveedor, mov_factura, mov_fech_compra, cta_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                               COALESCE(?, (SELECT c.cta_articulo FROM tm_articulo a INNER JOIN tm_categoria_articulo c ON c.catart_id = a.catart_id WHERE a.art_id = ?)))")
             ->execute(array((int)$bod_id, (int)$art_id, $tipo, (int)$cantidad,
                             $extra["para_usu"] ?? null, $extra["para_area"] ?? null, $extra["bod_otra"] ?? null,
                             $extra["tick_id"] ?? null, $extra["sol_id"] ?? null, $extra["campania"] ?? null,
-                            $extra["motivo"] ?? null, usuario_actual_id()));
+                            $extra["motivo"] ?? null, usuario_actual_id(),
+                            $extra["costo"] ?? null, $extra["proveedor"] ?? null, $extra["factura"] ?? null, $extra["fech_compra"] ?? null,
+                            $extra["cta_id"] ?? null, (int)$art_id));
         return (int)$pdo->lastInsertId();
     }
 
@@ -187,6 +235,25 @@ class Bodega extends Conectar {
             if ($id === false){ $pdo->rollBack(); return false; }
             $pdo->commit();
             return $id;
+        } catch (Exception $e){ $pdo->rollBack(); throw $e; }
+    }
+
+    /* Artículo nuevo con su primer ingreso, todo o nada. $destino:
+         array("bodega" => id)  queda en esa bodega (si no es la de quien registra, entra y se traslada)
+         array("area" => id)    se usa de una vez: entra y sale hacia esa área, sin quedar existencia */
+    public function ingresar($bod_id, $art_id, $cantidad, array $extra, array $destino){
+        $pdo = $this->Conexion();
+        $pdo->beginTransaction();
+        try {
+            $this->mover($bod_id, $art_id, "entrada", $cantidad, $extra);
+            $salida = array("cta_id" => $extra["cta_id"] ?? null, "costo" => $extra["costo"] ?? null);
+            if (isset($destino["area"])){
+                $this->mover($bod_id, $art_id, "salida", -$cantidad, $salida + array("para_area" => (int)$destino["area"], "motivo" => "Uso inmediato"));
+            } elseif ((int)$destino["bodega"] !== (int)$bod_id){
+                $this->mover($bod_id, $art_id, "traslado_sale", -$cantidad, $salida + array("bod_otra" => (int)$destino["bodega"], "motivo" => "Artículo nuevo"));
+                $this->mover($destino["bodega"], $art_id, "traslado_entra", $cantidad, $salida + array("bod_otra" => (int)$bod_id, "motivo" => "Artículo nuevo"));
+            }
+            $pdo->commit();
         } catch (Exception $e){ $pdo->rollBack(); throw $e; }
     }
 
@@ -215,6 +282,7 @@ class Bodega extends Conectar {
     public function movimientos($bod_id){
         return $this->todos("
             SELECT m.mov_id, m.fech_crea, m.mov_tipo, m.mov_cantidad, m.mov_campania, m.mov_motivo, m.tick_id, m.sol_id,
+                   m.mov_costo, m.mov_proveedor, m.mov_factura, m.mov_fech_compra, cc.cta_nom,
                    a.art_nom, a.art_unidad,
                    TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS registro,
                    TRIM(CONCAT(COALESCE(d.usu_nom, ''), ' ', COALESCE(d.usu_ape, ''))) AS para,
@@ -225,6 +293,7 @@ class Bodega extends Conectar {
             LEFT JOIN tm_usuario d ON d.usu_id = m.mov_para_usu
             LEFT JOIN tm_area ar ON ar.area_id = m.mov_para_area
             LEFT JOIN tm_bodega o ON o.bod_id = m.mov_bod_otra
+            LEFT JOIN tm_cuenta_contable cc ON cc.cta_id = m.cta_id
             WHERE m.bod_id = ?
             ORDER BY m.mov_id DESC LIMIT 1000", array((int)$bod_id));
     }
@@ -290,6 +359,7 @@ class Bodega extends Conectar {
         $sql = "SELECT t.act_id, t.act_codigo, t.act_descrip, t.act_serie, t.act_valor, t.act_estado, t.act_equipo, t.act_rustdesk_id,
                        t.catart_id, t.act_tipo, t.act_marca, t.act_modelo, t.act_depreciacion, t.act_amortizable, c.catart_nom, c.catart_depreciacion,
                        t.usu_resp, t.area_id, t.sede_id, t.fech_compra, t.act_baja_destino, t.act_baja_motivo, t.act_baja_acta, t.arch_acta, t.fech_baja,
+                       t.bod_id, t.cta_id, t.act_condicion, t.act_datos, t.act_proveedor, t.act_factura, t.act_baja_causa, t.act_baja_valor, b.bod_nom,
                        TRIM(CONCAT(COALESCE(u.usu_nom, ''), ' ', COALESCE(u.usu_ape, ''))) AS responsable,
                        a.area_nom, s.sede_nom
                 FROM tm_activo t
@@ -297,6 +367,7 @@ class Bodega extends Conectar {
                 LEFT JOIN tm_area a ON a.area_id = t.area_id
                 LEFT JOIN tm_sede s ON s.sede_id = t.sede_id
                 LEFT JOIN tm_categoria_articulo c ON c.catart_id = t.catart_id
+                LEFT JOIN tm_bodega b ON b.bod_id = t.bod_id
                 WHERE t.est = 1";
         $p = array();
         if (!$ver_todos){
@@ -344,7 +415,8 @@ class Bodega extends Conectar {
     }
 
     public function activo($act_id){
-        return $this->fila("SELECT * FROM tm_activo WHERE act_id = ? AND est = 1", array((int)$act_id));
+        return $this->fila("SELECT t.*, c.catart_depreciacion FROM tm_activo t LEFT JOIN tm_categoria_articulo c ON c.catart_id = t.catart_id
+                            WHERE t.act_id = ? AND t.est = 1", array((int)$act_id));
     }
 
     /* Equipos a cargo de una persona (ficha del ticket, "Mis equipos") */
@@ -360,13 +432,17 @@ class Bodega extends Conectar {
         $pdo = $this->Conexion();
         $codigo = $d["act_codigo"] !== "" ? $d["act_codigo"] : "TMP-".bin2hex(random_bytes(6));
         $pdo->prepare("INSERT INTO tm_activo (act_codigo, art_id, catart_id, act_descrip, act_tipo, act_marca, act_modelo, act_serie, act_valor,
-                                              act_depreciacion, act_amortizable, usu_resp, area_id, sede_id, act_estado, act_equipo, act_rustdesk_id, sol_id, fech_compra)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                                              act_depreciacion, act_amortizable, usu_resp, area_id, sede_id, act_estado, act_equipo, act_rustdesk_id, sol_id, fech_compra,
+                                              bod_id, act_condicion, act_datos, act_proveedor, act_factura, cta_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                               COALESCE(?, (SELECT c.cta_activo FROM tm_categoria_articulo c WHERE c.catart_id = ?)))")
             ->execute(array($codigo, $d["art_id"] ?? null, $d["catart_id"] ?? null, $d["act_descrip"], $d["act_tipo"] ?? null, $d["act_marca"] ?? null,
                             $d["act_modelo"] ?? null, $d["act_serie"] ?? null, $d["act_valor"] ?? null, $d["act_depreciacion"] ?? null,
                             isset($d["act_amortizable"]) ? (int)$d["act_amortizable"] : 1,
                             $d["usu_resp"] ?? null, $d["area_id"] ?? null, $d["sede_id"] ?? null, $d["act_estado"] ?? "en_uso",
-                            $d["act_equipo"] ?? null, $d["act_rustdesk_id"] ?? null, $d["sol_id"] ?? null, $d["fech_compra"] ?? null));
+                            $d["act_equipo"] ?? null, $d["act_rustdesk_id"] ?? null, $d["sol_id"] ?? null, $d["fech_compra"] ?? null,
+                            $d["bod_id"] ?? null, $d["act_condicion"] ?? "bueno", $d["act_datos"] ?? null, $d["act_proveedor"] ?? null, $d["act_factura"] ?? null,
+                            $d["cta_id"] ?? null, $d["catart_id"] ?? null));
         $id = (int)$pdo->lastInsertId();
         if ($d["act_codigo"] === ""){
             $pdo->prepare("UPDATE tm_activo SET act_codigo = ? WHERE act_id = ?")->execute(array("INV-".str_pad((string)$id, 4, "0", STR_PAD_LEFT), $id));
@@ -377,19 +453,22 @@ class Bodega extends Conectar {
     public function editar_activo($act_id, array $d){
         return $this->ejecutar("UPDATE tm_activo SET catart_id = ?, act_descrip = ?, act_tipo = ?, act_marca = ?, act_modelo = ?, act_serie = ?, act_valor = ?,
                                        act_depreciacion = ?, act_amortizable = ?, usu_resp = ?, area_id = ?, sede_id = ?,
-                                       act_estado = ?, act_equipo = ?, act_rustdesk_id = ?, fech_compra = ?
+                                       act_estado = ?, act_equipo = ?, act_rustdesk_id = ?, fech_compra = ?,
+                                       bod_id = ?, act_condicion = ?, act_datos = ?, act_proveedor = ?, act_factura = ?, cta_id = ?
                                 WHERE act_id = ? AND est = 1 AND act_estado NOT IN ('baja', 'donado')",
             array($d["catart_id"], $d["act_descrip"], $d["act_tipo"], $d["act_marca"], $d["act_modelo"], $d["act_serie"], $d["act_valor"],
                   $d["act_depreciacion"], $d["act_amortizable"], $d["usu_resp"], $d["area_id"], $d["sede_id"],
-                  $d["act_estado"], $d["act_equipo"], $d["act_rustdesk_id"], $d["fech_compra"], (int)$act_id));
+                  $d["act_estado"], $d["act_equipo"], $d["act_rustdesk_id"], $d["fech_compra"],
+                  $d["bod_id"], $d["act_condicion"], $d["act_datos"], $d["act_proveedor"], $d["act_factura"], $d["cta_id"], (int)$act_id));
     }
 
     /* Baja o donación con acta: el activo sale del inventario (se conserva el registro) */
-    public function dar_baja($act_id, $tipo, $destino, $motivo, $acta, $arch_acta = null){
+    public function dar_baja($act_id, $tipo, $destino, $motivo, $acta, $arch_acta = null, $causa = null, $valor = null){
         return $this->ejecutar("UPDATE tm_activo SET act_estado = ?, act_baja_destino = ?, act_baja_motivo = ?, act_baja_acta = ?, arch_acta = ?,
-                                       usu_baja = ?, fech_baja = NOW(), usu_resp = NULL
+                                       usu_baja = ?, fech_baja = NOW(), usu_resp = NULL, bod_id = NULL,
+                                       act_baja_causa = ?, act_baja_valor = ?
                                 WHERE act_id = ? AND est = 1 AND act_estado NOT IN ('baja', 'donado')",
-            array($tipo === "donado" ? "donado" : "baja", $destino, $motivo, $acta, $arch_acta, usuario_actual_id(), (int)$act_id)) > 0;
+            array($tipo === "donado" ? "donado" : "baja", $destino, $motivo, $acta, $arch_acta, usuario_actual_id(), $causa, $valor, (int)$act_id)) > 0;
     }
 }
 

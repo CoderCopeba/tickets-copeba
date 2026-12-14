@@ -427,12 +427,12 @@ class Compra extends Conectar {
             $art_id = $r["art_id"] ? (int)$r["art_id"] : $bodega->asegurar_articulo($r["catart_id"], $r["ren_descrip"], "unidad", $precio);
             if ($precio >= $desde){
                 for ($i = 0; $i < (int)$r["ren_cantidad"]; $i++){
-                    $bodega->crear_activo(array("act_codigo" => "", "art_id" => $art_id, "act_descrip" => $r["ren_descrip"],
+                    $bodega->crear_activo(array("act_codigo" => "", "art_id" => $art_id, "catart_id" => (int)$r["catart_id"] ?: null, "act_descrip" => $r["ren_descrip"],
                         "act_valor" => $precio, "usu_resp" => (int)$s["usu_id"], "area_id" => $s["area_id"], "sede_id" => $s["sede_id"],
                         "act_estado" => "en_uso", "sol_id" => (int)$s["sol_id"], "fech_compra" => date("Y-m-d")));
                 }
             } elseif ($s["bod_id"]) {
-                $bodega->movimiento($s["bod_id"], $art_id, "entrada", (int)$r["ren_cantidad"], array("sol_id" => (int)$s["sol_id"], "motivo" => "Compra SC-".$s["sol_id"]));
+                $bodega->movimiento($s["bod_id"], $art_id, "entrada", (int)$r["ren_cantidad"], array("sol_id" => (int)$s["sol_id"], "costo" => $precio, "motivo" => "Compra SC-".$s["sol_id"]));
             }
             $this->ejecutar("UPDATE td_solicitud_renglon SET ren_recibido = ren_cantidad, art_id = ? WHERE ren_id = ?", array($art_id, (int)$r["ren_id"]));
         }
