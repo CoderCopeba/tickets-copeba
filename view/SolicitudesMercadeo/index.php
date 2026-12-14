@@ -49,15 +49,9 @@
                     <button type="button" data-tipo="trabajo">Trabajo interno</button>
                 </div>
 
-                <!-- Quién la hizo: escribe su usuario. El historial guarda aparte qué cuenta la subió -->
-                <div class="cp-campo" id="nv_usuario_caja"><label for="nv_usuario">Usuario que hizo la solicitud <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_usuario" name="usu_solicita" maxlength="50" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ej. cp01abcd" aria-describedby="nv_usuario_nom"><small class="cp-suave" id="nv_usuario_nom" aria-live="polite"></small></div>
-
                 <!-- Actividad -->
                 <div data-para="actividad">
-                    <div class="cp-campos-2">
-                        <div class="cp-campo"><label for="nv_sede">Agencia <span class="cp-obligatorio" aria-hidden="true">*</span></label><select class="cp-control" id="nv_sede" name="sede_id"></select></div>
-                        <div class="cp-campo"><label for="nv_solicitante">Institución, persona o grupo <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_solicitante" name="solicitante" maxlength="200" placeholder="Ej. Escuela Oficial Rural Mixta"></div>
-                    </div>
+                    <div class="cp-campo"><label for="nv_solicitante">Institución, persona o grupo <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_solicitante" name="solicitante" maxlength="200" placeholder="Ej. Escuela Oficial Rural Mixta"></div>
                     <div class="cp-campos-2">
                         <div class="cp-campo"><label for="nv_contacto">Solicitante <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_contacto" name="contacto" maxlength="150" placeholder="Nombre de la persona que pide"></div>
                         <div class="cp-campo"><label for="nv_telefono">Teléfono del solicitante <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="tel" class="cp-control" id="nv_telefono" name="telefono" maxlength="9" inputmode="numeric" placeholder="8 dígitos"></div>
@@ -95,6 +89,12 @@
                         <button type="button" class="cp-btn cp-btn-borde cp-btn-chico" id="btn_renglon"><?php echo icono("mas", 14, 2); ?> Agregar otro equipo</button>
                         <p class="cp-ayuda-caja aviso" id="nv_sin_equipo" hidden>Mercadeo aún no tiene equipo registrado para prestar.</p>
                     </div>
+                </div>
+
+                <div class="cp-campo" data-para="promotor">
+                    <label for="nv_promotores">Promotor que va <span class="cp-obligatorio" id="nv_promotores_ob" aria-hidden="true">*</span></label>
+                    <select class="cp-control" id="nv_promotores" name="promotores" multiple></select>
+                    <p class="cp-ayuda-caja aviso" id="nv_sin_promotores" hidden>Aún no hay promotores en el sistema. Informática los agrega al área <b>Promotores</b>, en <b>Usuarios</b>. Mientras tanto puedes registrar la solicitud sin elegir.</p>
                 </div>
 
                 <div class="cp-campo" data-para="presencia">

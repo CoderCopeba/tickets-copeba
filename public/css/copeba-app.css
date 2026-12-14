@@ -1311,6 +1311,9 @@ html[data-tema="oceano"] { --cp-resalte: #2ee6c5; --cp-resalte-texto: #05201b; -
     border-color: var(--cp-verde-oscuro) !important; box-shadow: 0 0 0 3px rgba(11, 74, 43, .12);
 }
 .select2-dropdown { background: var(--cp-tarjeta) !important; color: var(--cp-texto) !important; border: 1px solid var(--cp-borde) !important; border-radius: 8px !important; overflow: hidden; }
+/* Lista múltiple vacía: el texto guía se ve completo aunque se haya creado oculta */
+.select2-selection--multiple .select2-search--inline:only-child,
+.select2-selection--multiple .select2-search--inline:only-child .select2-search__field { width: 100% !important; }
 .select2-search--dropdown .select2-search__field {
     background: var(--cp-fondo-suave) !important; color: var(--cp-texto) !important; border: 1px solid var(--cp-borde) !important; border-radius: 6px; padding: 6px 10px;
 }

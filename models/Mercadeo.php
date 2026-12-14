@@ -111,15 +111,13 @@ class Mercadeo extends Conectar {
                OR EXISTS(SELECT 1 FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id AND pu.perm_clave = 'mercadeo_gestionar' AND pu.perm_valor = 1))"));
     }
 
-    /* Quienes pueden registrar solicitudes: Atención al Asociado, Mercadeo, quien tenga el permiso dado y el administrador */
-    public function solicitantes(){
+    /* Promotores: quienes están en el área Promotores o tienen "Promotor" (o Promotora) en su Puesto */
+    public function promotores(){
         return self::ids($this->todos("
-            SELECT u.usu_id FROM tm_usuario u
-            WHERE u.est = 1 AND (u.rol_id = ?
-               OR ((".SQL_ES_ATENCION." OR ".SQL_ES_MERCADEO.")
-                   AND NOT EXISTS(SELECT 1 FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id AND pu.perm_clave = 'mercadeo_solicitar' AND pu.perm_valor = 0))
-               OR EXISTS(SELECT 1 FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id AND pu.perm_clave = 'mercadeo_solicitar' AND pu.perm_valor = 1))",
-            array(ROL_ADMIN)));
+            SELECT DISTINCT u.usu_id FROM tm_usuario u
+            INNER JOIN td_area_usuario au ON au.usu_id = u.usu_id AND au.est = 1
+            INNER JOIN tm_area a ON a.area_id = au.area_id AND a.est = 1
+            WHERE u.est = 1 AND (a.area_nom = ? OR au.au_puesto LIKE '%promotor%')", array(AREA_PROMOTORES)));
     }
 
     /* Gerencia: Responsable de Gerencia y Administración (salvo que se le quite) y quien tenga el permiso dado */
@@ -147,20 +145,14 @@ class Mercadeo extends Conectar {
             array((int)$sede_id, self::AREA_JEFATURA)));
     }
 
-    /* Sedes de una persona: la de su cuenta y las de sus áreas */
+    /* Sedes de una persona: primero la de su cuenta, después las de sus áreas */
     public function sedes_de($usu_id){
         return array_values(array_unique(array_map("intval", array_column($this->todos("
-            SELECT sede_id FROM tm_usuario WHERE usu_id = ? AND sede_id IS NOT NULL
-            UNION SELECT sede_id FROM td_area_usuario WHERE usu_id = ? AND est = 1 AND sede_id IS NOT NULL",
+            SELECT sede_id, 0 AS orden FROM tm_usuario WHERE usu_id = ? AND sede_id IS NOT NULL
+            UNION ALL SELECT sede_id, au_id FROM td_area_usuario WHERE usu_id = ? AND est = 1 AND sede_id IS NOT NULL
+            ORDER BY orden",
             array((int)$usu_id, (int)$usu_id)), "sede_id"))));
     }
-
-    /* Agencias para elegir */
-    public function sedes(){
-        return $this->todos("SELECT sede_id, sede_nom, sede_codigo FROM tm_sede WHERE est = 1
-                             ORDER BY sede_codigo IS NULL, sede_codigo, sede_id");
-    }
-
 
     /* ---------- Solicitudes ---------- */
 
@@ -184,7 +176,10 @@ class Mercadeo extends Conectar {
                  WHERE r.eve_id = s.eve_id AND r.evr_estado <> 'cancelado') AS equipo,
                (SELECT GROUP_CONCAT(p.usu_usuario ORDER BY p.usu_usuario SEPARATOR ', ')
                   FROM td_solicitud_mercadeo_persona sp INNER JOIN tm_usuario p ON p.usu_id = sp.usu_id
-                 WHERE sp.smer_id = s.smer_id AND sp.est = 1) AS personas,
+                 WHERE sp.smer_id = s.smer_id AND sp.est = 1 AND sp.smpe_apoyo = 'presencia') AS personas,
+               (SELECT GROUP_CONCAT(p.usu_usuario ORDER BY p.usu_usuario SEPARATOR ', ')
+                  FROM td_solicitud_mercadeo_persona sp INNER JOIN tm_usuario p ON p.usu_id = sp.usu_id
+                 WHERE sp.smer_id = s.smer_id AND sp.est = 1 AND sp.smpe_apoyo = 'promotor') AS promotores,
                (SELECT GROUP_CONCAT(CONCAT_WS(' · ', c.smco_nombre, c.smco_telefono) ORDER BY c.smco_id SEPARATOR ', ')
                   FROM td_solicitud_mercadeo_contacto c WHERE c.smer_id = s.smer_id AND c.est = 1) AS respaldos
         FROM tm_solicitud_mercadeo s
@@ -250,10 +245,10 @@ class Mercadeo extends Conectar {
             ORDER BY r.evr_id", array((int)$s["eve_id"]));
     }
 
-    /* Personal que va (presencia), con su código de usuario */
+    /* Personal que va (smpe_apoyo: presencia o promotor), con su código de usuario */
     public function personas_de($smer_id){
         return $this->todos("
-            SELECT u.usu_id, u.usu_usuario, TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS nombre
+            SELECT u.usu_id, u.usu_usuario, TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS nombre, sp.smpe_apoyo
             FROM td_solicitud_mercadeo_persona sp INNER JOIN tm_usuario u ON u.usu_id = sp.usu_id
             WHERE sp.smer_id = ? AND sp.est = 1 ORDER BY u.usu_usuario", array((int)$smer_id));
     }
@@ -295,7 +290,7 @@ class Mercadeo extends Conectar {
 
     /* Alta, todo o nada. Una actividad crea su evento (tm_evento) y reserva el equipo en td_evento_recurso.
        $d["usu_id"]: quien hizo la solicitud; $d["usu_registra"]: quien la subió (queda en el historial).
-       $renglones: [art_id => cantidad]; $personas: [usu_id]; $bod_id: bodega de Mercadeo (si hay equipo) */
+       $renglones: [art_id => cantidad]; $personas: [usu_id => 'presencia' | 'promotor']; $bod_id: bodega de Mercadeo (si hay equipo) */
     public function crear(array $d, array $renglones, array $personas, $bod_id = null){
         $pdo = $this->Conexion();
         $pdo->beginTransaction();
@@ -324,8 +319,8 @@ class Mercadeo extends Conectar {
                                 $d["titulo"], $d["apoyos"], $d["descrip"], $d["lugar"], $d["requerida"], $d["hora_entrega"],
                                 $d["evento"], $d["hora_evento"], $d["devolver"], $d["observacion"], $d["arch_id"]));
             $id = (int)$pdo->lastInsertId();
-            $per = $pdo->prepare("INSERT INTO td_solicitud_mercadeo_persona (smer_id, usu_id) VALUES (?, ?)");
-            foreach ($personas as $usu){ $per->execute(array($id, (int)$usu)); }
+            $per = $pdo->prepare("INSERT INTO td_solicitud_mercadeo_persona (smer_id, usu_id, smpe_apoyo) VALUES (?, ?, ?)");
+            foreach ($personas as $usu => $apoyo){ $per->execute(array($id, (int)$usu, $apoyo)); }
             $con = $pdo->prepare("INSERT INTO td_solicitud_mercadeo_contacto (smer_id, smco_nombre, smco_telefono) VALUES (?, ?, ?)");
             foreach ($d["respaldos"] ?? array() as $r){ $con->execute(array($id, $r["nombre"], $r["telefono"])); }
             $pdo->prepare("INSERT INTO td_solicitud_mercadeo_seguimiento (smer_id, usu_id, smseg_tipo, smseg_estado, smseg_texto)
@@ -368,9 +363,9 @@ class Mercadeo extends Conectar {
                 }
             }
             $this->ejecutar("UPDATE td_solicitud_mercadeo_persona SET est = 0 WHERE smer_id = ?", array($id));
-            foreach ($personas as $usu){
-                $this->ejecutar("INSERT INTO td_solicitud_mercadeo_persona (smer_id, usu_id, est) VALUES (?, ?, 1)
-                                 ON DUPLICATE KEY UPDATE est = 1", array($id, (int)$usu));
+            foreach ($personas as $usu => $apoyo){
+                $this->ejecutar("INSERT INTO td_solicitud_mercadeo_persona (smer_id, usu_id, smpe_apoyo, est) VALUES (?, ?, ?, 1)
+                                 ON DUPLICATE KEY UPDATE smpe_apoyo = VALUES(smpe_apoyo), est = 1", array($id, (int)$usu, $apoyo));
             }
             $this->ejecutar("UPDATE td_solicitud_mercadeo_contacto SET est = 0 WHERE smer_id = ?", array($id));
             foreach ($d["respaldos"] as $r){

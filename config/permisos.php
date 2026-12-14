@@ -29,6 +29,8 @@ const PERMISOS = array(
 /* "La persona u pertenece a Mercadeo o a una de sus subáreas (Diseño)", sin Pasantes.
    Lo usan los permisos de la cuenta y la lista de a quién avisar (models/Mercadeo.php). */
 const AREA_MERCADEO = "Mercadeo";
+/* Área propia, NO subárea de Mercadeo: una subárea hereda la gestión del equipo y las solicitudes */
+const AREA_PROMOTORES = "Promotores";
 const SQL_ES_MERCADEO = "EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
               LEFT JOIN tm_area ap ON ap.area_id = a.area_padre_id
               WHERE au.usu_id = u.usu_id AND au.est = 1 AND a.est = 1 AND au.fun_id IN (1, 2, 3)

@@ -82,16 +82,23 @@ CREATE TABLE IF NOT EXISTS `tm_solicitud_mercadeo` (
   CONSTRAINT `fk_smer_vb_mercadeo` FOREIGN KEY (`vb_mercadeo_usu`) REFERENCES `tm_usuario` (`usu_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='Solicitudes de actividades o de trabajo a Mercadeo';
 
--- 4. Personal que va a la actividad (apoyo "presencia"); se ve su código de usuario
+-- 4. Personal que va a la actividad (apoyos "presencia" y "promotor"); se ve su código de usuario
 CREATE TABLE IF NOT EXISTS `td_solicitud_mercadeo_persona` (
   `smer_id` int NOT NULL,
   `usu_id` int NOT NULL,
+  `smpe_apoyo` varchar(12) NOT NULL DEFAULT 'presencia' COMMENT 'Por qué va: presencia o promotor',
   `est` int NOT NULL DEFAULT 1 COMMENT '0 = ya no va (la aplicación no borra filas)',
   PRIMARY KEY (`smer_id`, `usu_id`),
   KEY `ix_smpe_usuario` (`usu_id`),
   CONSTRAINT `fk_smpe_solicitud` FOREIGN KEY (`smer_id`) REFERENCES `tm_solicitud_mercadeo` (`smer_id`),
   CONSTRAINT `fk_smpe_usuario` FOREIGN KEY (`usu_id`) REFERENCES `tm_usuario` (`usu_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 4b. Área Promotores: sus integrantes salen en la lista de "Promotor". Es área propia, no subárea de
+--     Mercadeo (una subárea heredaría sus permisos). No atiende tickets.
+INSERT INTO `tm_area` (area_nom, area_descrip, area_estado, area_por_sede, area_atiende)
+SELECT 'Promotores', 'Promotores que apoyan en las actividades', 'activa', 1, 0
+FROM (SELECT COUNT(*) AS hay FROM `tm_area` WHERE area_nom = 'Promotores') x WHERE x.hay = 0;
 
 -- 5. Historial: cambios de estado, vistos buenos y notas de seguimiento (no se borran ni se editan)
 CREATE TABLE IF NOT EXISTS `td_solicitud_mercadeo_seguimiento` (

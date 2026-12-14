@@ -4,7 +4,7 @@
 var URL_MER = '../../controller/mercadeo.php?op=';
 var GESTIONA = Number($('#mer_solicitudes').data('gestiona')) === 1;
 var TODAS = Number($('#mer_solicitudes').data('todas')) === 1;
-var cat = { articulos: [], sedes: [], personas: [], apoyos: {}, solicitan: [], lista: [], yo: 0, hoy: '', mi_sede: null };
+var cat = { articulos: [], personas: [], apoyos: {}, promotores: [], lista: [], yo: 0, hoy: '' };
 var lista, actual = null, detalle = null;
 var editando = null;   /* solicitud que se está editando, o null si es nueva */
 var ICO_SOL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
@@ -77,7 +77,7 @@ $(function () {
         placeholder: 'Buscar folio, institución, actividad, agencia, solicitante o usuario…',
         buscar: function (s) {
             return [folio(s.smer_id), s.smer_solicitante, s.smer_titulo, s.smer_lugar, s.smer_contacto, s.smer_telefono, s.respaldos,
-                    s.sede_nom, s.registro, s.registro_usuario, apoyosTexto(s), s.equipo, s.personas, estadoTexto(s)].join(' ');
+                    s.sede_nom, s.registro, s.registro_usuario, apoyosTexto(s), s.equipo, s.promotores, s.personas, estadoTexto(s)].join(' ');
         },
         columnas: columnas,
         vacio: 'No hay solicitudes en esta vista.',
@@ -102,6 +102,7 @@ $(function () {
             { titulo: 'Lugar', valor: function (s) { return s.smer_lugar || ''; } },
             { titulo: 'Descripción', valor: function (s) { return s.smer_descrip || ''; } },
             { titulo: 'Equipo', valor: function (s) { return s.equipo || ''; } },
+            { titulo: 'Promotores', valor: function (s) { return s.promotores || ''; } },
             { titulo: 'Personal que va', valor: function (s) { return s.personas || ''; } },
             { titulo: 'Observación', valor: function (s) { return s.smer_observacion || ''; } },
             { titulo: 'Estado', valor: estadoTexto },
@@ -116,7 +117,6 @@ $(function () {
     $('#lista').on('click', '[data-ver]', function () { abrirDetalle(Number($(this).attr('data-ver'))); });
     /* Hasta que lleguen agencias y usuarios no se puede abrir: saldría con las listas vacías */
     $('#btn_nueva').prop('disabled', true).on('click', function () { abrirNueva(); });
-    $('#nv_usuario').on('input', mostrarUsuario);
     $('#btn_respaldo').on('click', respaldo);
     $('#nv_respaldos').on('click', '[data-quitar]', function () {
         $(this).closest('.cp-renglon').remove();
@@ -176,27 +176,25 @@ function abrirNueva(r) {
     $('#form_nueva')[0].reset();
     $('#dlg_nueva_t').text(editando ? 'Editar ' + folio(editando.smer_id) : 'Nueva solicitud a Mercadeo');
     $('#nv_enviar').text(editando ? 'Guardar cambios' : 'Registrar solicitud').prop('disabled', false);
-    $('#nv_tipos, #nv_usuario_caja').prop('hidden', !!editando);
+    $('#nv_tipos').prop('hidden', !!editando);
     $('#nv_requerida, #nv_evento, #nv_devolver, #nv_hora_entrega, #nv_hora_evento').val('').trigger('cp-fecha');
-
-    var $sede = $('#nv_sede').empty().append($('<option value="">').text('Elegir agencia…'));
-    $.each(cat.sedes, function (_, s) { $sede.append($('<option>').val(s.sede_id).text((s.sede_codigo ? s.sede_codigo + ' · ' : '') + s.sede_nom)); });
-    if (cat.mi_sede) { $sede.val(String(cat.mi_sede)); }
 
     var $ap = $('#nv_apoyos').empty();
     $.each(cat.apoyos, function (clave, texto) {
         $ap.append($('<label class="cp-check" style="margin:0">').append($('<input type="checkbox" name="apoyos">').val(clave), ' ', $('<span>').text(texto)));
     });
 
-    var $p = $('#nv_personas');
-    if (!$p.data('select2')) {
-        $.each(cat.personas, function (_, u) {
-            $p.append($('<option>').val(u.usu_id).text(u.usu_usuario + ' · ' + nombreDe(u)));
-        });
-        $p.select2({ width: '100%', placeholder: 'Buscar por código o nombre…', dropdownParent: $p.parent().addClass('cp-campo-lista') });
-    }
-    $p.val(null).trigger('change');
-    mostrarUsuario();
+    /* Al editar, también se ofrece a quien ya iba como promotor aunque haya cambiado de puesto */
+    var iban = r ? losDe(r, 'promotor') : [];
+    var promotores = cat.personas.filter(function (u) { return cat.promotores.indexOf(Number(u.usu_id)) !== -1; });
+    $.each(iban, function (_, p) {
+        if (cat.promotores.indexOf(Number(p.usu_id)) === -1) { promotores.push({ usu_id: p.usu_id, usu_usuario: p.usu_usuario, usu_nom: p.nombre }); }
+    });
+    listaPersonas('#nv_promotores', promotores);
+    listaPersonas('#nv_personas', cat.personas);
+    $('#nv_sin_promotores').prop('hidden', promotores.length > 0);
+    $('#nv_promotores').next('.select2').toggle(promotores.length > 0);
+    $('#nv_promotores_ob').prop('hidden', !cat.promotores.length);
     $('#nv_respaldos').empty();
     $('#btn_respaldo').prop('hidden', false);
 
@@ -206,10 +204,22 @@ function abrirNueva(r) {
     Copeba.dialogo('dlg_nueva');
 }
 
+/* Lista para elegir a varias personas buscando por código o nombre */
+function listaPersonas(sel, personas) {
+    var $p = $(sel).empty();
+    $.each(personas, function (_, u) { $p.append($('<option>').val(u.usu_id).text(u.usu_usuario + ' · ' + nombreDe(u))); });
+    if (!$p.data('select2')) {
+        $p.select2({ width: '100%', placeholder: 'Buscar por código o nombre…', dropdownParent: $p.parent().addClass('cp-campo-lista') });
+    }
+    $p.val(null).trigger('change');
+}
+
+/* Personas de una solicitud que van por un apoyo (promotor o presencia) */
+function losDe(r, apoyo) { return r.personas.filter(function (p) { return p.smpe_apoyo === apoyo; }); }
+
 function llenarEdicion(r) {
     var s = r.solicitud;
     function poner(sel, v) { $(sel).val(v || ''); }
-    poner('#nv_sede', s.sede_id);
     poner('#nv_solicitante', s.smer_solicitante);
     poner('#nv_contacto', s.smer_contacto);
     poner('#nv_telefono', s.smer_telefono);
@@ -234,21 +244,14 @@ function llenarEdicion(r) {
         $f.find('[name="cantidad"]').val(x.cantidad);
     });
     if (!r.equipo.length) { renglon(); }
-    $('#nv_personas').val($.map(r.personas, function (p) { return String(p.usu_id); })).trigger('change');
+    $.each({ '#nv_promotores': 'promotor', '#nv_personas': 'presencia' }, function (sel, apoyo) {
+        $(sel).val($.map(losDe(r, apoyo), function (p) { return String(p.usu_id); })).trigger('change');
+    });
     cambiarTipo(s.smer_tipo);
     $('#nv_requerida, #nv_devolver, #nv_hora_entrega, #nv_hora_evento, #nv_evento').trigger('cp-fecha');
 }
 
 function nombreDe(u) { return $.trim(u.usu_nom + ' ' + (u.usu_ape || '')); }
-
-/* Debajo del usuario escrito se ve de quién es (o que no existe); el servidor lo vuelve a comprobar */
-function mostrarUsuario() {
-    var v = $.trim($('#nv_usuario').val()).toLowerCase();
-    var u = cat.personas.filter(function (x) { return String(x.usu_usuario || '').toLowerCase() === v; })[0];
-    $('#nv_usuario_nom').text(!v ? 'Escribe tu usuario del sistema.'
-        : u && cat.solicitan.indexOf(Number(u.usu_id)) === -1 ? nombreDe(u) + ' no tiene acceso a las solicitudes de Mercadeo.'
-        : u ? '✓ ' + nombreDe(u) : 'Ese usuario no existe todavía. Revisa que esté completo.');
-}
 
 /* Otro nombre u otro teléfono de la misma institución (hasta 5) */
 function respaldo() {
@@ -284,6 +287,7 @@ function mostrarSecciones() {
     var marcado = function (a) { return act && $('#nv_apoyos input[value="' + a + '"]').prop('checked'); };
     $('#form_nueva [data-para="actividad"]').prop('hidden', !act);
     $('#form_nueva [data-para="prestacion"]').prop('hidden', !marcado('prestacion'));
+    $('#form_nueva [data-para="promotor"]').prop('hidden', !marcado('promotor'));
     $('#form_nueva [data-para="presencia"]').prop('hidden', !marcado('presencia'));
     etiqueta('#nv_hora_entrega_lbl', 'Hora de entrega', marcado('prestacion'));
     $('#nv_sin_equipo').prop('hidden', cat.articulos.length > 0);
@@ -306,7 +310,7 @@ function renglon() {
 /* Arma los datos con lo que está a la vista según el tipo y lo marcado; las listas van como nombre[] */
 function datosNueva() {
     var fd = new FormData();
-    var listas = ['art_id', 'cantidad', 'personas', 'apoyos', 'respaldo_nombre', 'respaldo_telefono'];
+    var listas = ['art_id', 'cantidad', 'promotores', 'personas', 'apoyos', 'respaldo_nombre', 'respaldo_telefono'];
     $('#form_nueva').find('input, select, textarea').filter(function () {
         return this.name && !$(this).closest('[hidden]').length;
     }).each(function () {
@@ -464,13 +468,14 @@ function pintarDetalle(r) {
         }
     }
 
-    /* Personal que va */
-    if (r.personas.length) {
-        $c.append(subtitulo('Personal que va'));
+    /* Promotores y personal que va */
+    $.each({ promotor: 'Promotores', presencia: 'Personal que va' }, function (apoyo, titulo) {
+        var van = losDe(r, apoyo);
+        if (!van.length) { return; }
         var $ul = $('<ul class="cp-comentarios">');
-        $.each(r.personas, function (_, p) { $ul.append($('<li>').append($('<strong class="cp-mono">').text(p.usu_usuario), ' ', $('<span>').text(p.nombre))); });
-        $c.append($ul);
-    }
+        $.each(van, function (_, p) { $ul.append($('<li>').append($('<strong class="cp-mono">').text(p.usu_usuario), ' ', $('<span>').text(p.nombre))); });
+        $c.append(subtitulo(titulo), $ul);
+    });
 
     /* Seguimiento: cambios de estado, vistos buenos y notas */
     $c.append(subtitulo('Seguimiento'));

@@ -183,7 +183,7 @@
     }
 
     /* Lee y valida el formulario de una solicitud. $s: la que se edita (la carta es opcional y se queda la actual).
-       Devuelve array(datos, renglones [art_id => cantidad], personas, bod_id) */
+       Devuelve array(datos, renglones [art_id => cantidad], personas [usu_id => apoyo], bod_id) */
     function mer_leer_solicitud(Mercadeo $mercadeo, $tipo, $solicita, $yo, ?array $s = null){
         require_once("../models/Usuario.php");
         $d = array(
@@ -198,9 +198,10 @@
         $personas = array();
         $bod_id = null;
         if ($tipo === "actividad"){
-            /* Agencia solicitante: una de la lista */
-            $d["sede_id"] = mer_entero("sede_id");
-            if (!in_array($d["sede_id"], array_map("intval", array_column($mercadeo->sedes(), "sede_id")), true)){ mer_error("Elige la agencia."); }
+            /* Agencia: la de quien registra (decide qué Jefe de Agencia da el visto bueno); al editar no cambia */
+            $mis = $s !== null && $s["sede_id"] !== null ? array((int)$s["sede_id"]) : $mercadeo->sedes_de($solicita);
+            if (!$mis){ mer_error("Tu cuenta no tiene agencia. Pide a Informática que la asigne en Usuarios."); }
+            $d["sede_id"] = $mis[0];
             $d["solicitante"] = mer_texto("solicitante", 200);
             $d["contacto"] = mer_texto("contacto", 150);
             $d["telefono"] = preg_replace('/[\s\-]/', "", mer_texto("telefono", 30));
@@ -244,12 +245,24 @@
                 if (!$renglones){ mer_error("Agrega al menos un equipo para la prestación."); }
                 if (count($renglones) > 30){ mer_error("Son demasiados renglones."); }
             }
+            if (in_array("promotor", $apoyos, true)){
+                $hay = $mercadeo->promotores();
+                /* Al editar sigue valiendo quien ya iba, aunque haya cambiado de puesto */
+                $iban = $s === null ? array() : array_column(array_filter($mercadeo->personas_de($s["smer_id"]),
+                    function ($p){ return $p["smpe_apoyo"] === "promotor"; }), "usu_id");
+                $van = array_values(array_unique(array_map("intval", (array)($_POST["promotores"] ?? array()))));
+                /* Sin promotores registrados en el sistema, la solicitud se puede hacer sin elegir */
+                if (!$van && $hay){ mer_error("Elige al promotor que va."); }
+                if (count($van) > 50 || array_diff($van, $hay, array_map("intval", $iban))){ mer_error("Revisa los promotores que van."); }
+                $personas = array_fill_keys($van, "promotor");
+            }
             if (in_array("presencia", $apoyos, true)){
-                require_once("../models/Usuario.php");
                 $activos = array_map("intval", array_column((new Usuario())->directorio(), "usu_id"));
-                $personas = array_values(array_unique(array_map("intval", (array)($_POST["personas"] ?? array()))));
-                if (!$personas){ mer_error("Elige al personal que va (presencia)."); }
-                if (count($personas) > 50 || array_diff($personas, $activos)){ mer_error("Revisa el personal que va."); }
+                $van = array_values(array_unique(array_map("intval", (array)($_POST["personas"] ?? array()))));
+                if (!$van){ mer_error("Elige al personal que va (presencia)."); }
+                if (count($van) > 50 || array_diff($van, $activos)){ mer_error("Revisa el personal que va."); }
+                if (array_intersect($van, array_keys($personas))){ mer_error("Una misma persona no puede ir como promotor y como presencia: déjala solo en una lista."); }
+                $personas += array_fill_keys($van, "presencia");
             }
             /* La carta es obligatoria; al editar, si no suben otra se queda la actual */
             $sube = (int)($_FILES["archivo"]["error"] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
@@ -282,10 +295,8 @@
     function mer_cambios(Mercadeo $m, array $s, array $d, array $renglones, array $personas){
         $fecha = function ($f, $h){ return trim(mer_fmt($f)." ".$h); };
         $apoyos = function ($a){ return implode(", ", array_map(function ($x){ return Mercadeo::APOYOS[$x] ?? $x; }, array_filter(explode(",", (string)$a)))); };
-        $sedes = array_column($m->sedes(), "sede_nom", "sede_id");
         $r = array();
         foreach (array(
-            "Agencia" => array($s["sede_nom"], $sedes[$d["sede_id"]] ?? $s["sede_nom"]),
             "Institución" => array($s["smer_solicitante"], $d["solicitante"]),
             "Solicitante" => array($s["smer_contacto"], $d["contacto"]),
             "Teléfono" => array($s["smer_telefono"], $d["telefono"]),
@@ -303,9 +314,12 @@
         foreach ($m->equipo_de($s) as $x){ $antes[(int)$x["art_id"]] = ($antes[(int)$x["art_id"]] ?? 0) + (int)$x["cantidad"]; }
         ksort($antes); ksort($renglones);
         if ($antes !== $renglones){ $r[] = "Equipo (antes: ".($s["equipo"] ?: "nada").")"; }
-        $iban = array_map("intval", array_column($m->personas_de($s["smer_id"]), "usu_id"));
-        sort($iban); sort($personas);
-        if ($iban !== $personas){ $r[] = "Personal que va (antes: ".($s["personas"] ?: "nadie").")"; }
+        $iban = array_column($m->personas_de($s["smer_id"]), "smpe_apoyo", "usu_id");
+        foreach (array("promotor" => array("Promotores", "promotores"), "presencia" => array("Personal que va", "personas")) as $apoyo => $x){
+            $antes = array_keys($iban, $apoyo, true); $ahora = array_keys($personas, $apoyo, true);
+            sort($antes); sort($ahora);
+            if ($antes !== $ahora){ $r[] = $x[0]." (antes: ".($s[$x[1]] ?: "nadie").")"; }
+        }
         if ((string)$s["smer_descrip"] !== (string)$d["descrip"]){ $r[] = "Descripción"; }
         if ((string)$s["smer_observacion"] !== (string)$d["observacion"]){ $r[] = "Observación"; }
         if ((int)$s["arch_id"] !== (int)$d["arch_id"]){ $r[] = "Carta nueva"; }
@@ -433,18 +447,14 @@
         case "sol_inicio":
             $b = $mercadeo->bodega();
             require_once("../models/Usuario.php");
-            $sedes = $mercadeo->sedes();
-            $mis = $mercadeo->sedes_de($yo);
             echo json_encode(array(
                 "gestiona"  => gestiona_mercadeo(),
                 "todas"     => mer_ve_todas(),
                 "yo"        => $yo,
                 "hoy"       => date("Y-m-d"),
-                "mi_sede"   => $mis ? $mis[0] : null,
-                "sedes"     => $sedes,
                 "apoyos"    => Mercadeo::APOYOS,
                 "personas"  => (new Usuario())->directorio(),
-                "solicitan" => $mercadeo->solicitantes(),
+                "promotores" => $mercadeo->promotores(),
                 "articulos" => $b ? $mercadeo->articulos($b["bod_id"]) : array(),
                 "lista"     => $mercadeo->lista($yo, mer_ve_todas()),
             ));
@@ -474,22 +484,9 @@
             if (!tiene_permiso("mercadeo_solicitar")){ auth_denegar(403, "ajax", "Las solicitudes a Mercadeo las registra Atención al Asociado."); }
             $tipo = (string)($_POST["tipo"] ?? "");
             if (!in_array($tipo, Mercadeo::TIPOS_SOLICITUD, true)){ mer_error("Elige si es una actividad o un trabajo."); }
-            /* Quien hizo la solicitud: escribe su usuario (cp01abcd). Quien la sube siempre sale de la sesión. */
-            require_once("../models/Usuario.php");
-            $usuario = mb_strtolower(mer_texto("usu_solicita", 50));
-            if ($usuario === ""){ mer_error("Escribe el usuario que hizo la solicitud (ej. cp01abcd)."); }
-            $solicita = null;
-            foreach ((new Usuario())->directorio() as $u){
-                if (mb_strtolower((string)$u["usu_usuario"]) === $usuario){ $solicita = (int)$u["usu_id"]; break; }
-            }
-            if ($solicita === null){ mer_error("El usuario ".$usuario." no existe o no está activo. Revisa que esté bien escrito."); }
-            if (!in_array($solicita, $mercadeo->solicitantes(), true)){ mer_error("El usuario ".$usuario." no tiene acceso a las solicitudes de Mercadeo."); }
-            list($d, $renglones, $personas, $bod_id) = mer_leer_solicitud($mercadeo, $tipo, $solicita, $yo);
+            /* Quien la hizo siempre sale de la sesión */
+            list($d, $renglones, $personas, $bod_id) = mer_leer_solicitud($mercadeo, $tipo, $yo, $yo);
             $id = $mercadeo->crear($d, $renglones, $personas, $bod_id);
-            if ($solicita !== $yo){
-                notificar(array($solicita), "mercadeo_solicitud", "Se registró una solicitud a tu nombre · ".mer_folio($id), $d["titulo"],
-                          "../SolicitudesMercadeo/?id=".$id, $id);
-            }
             bitacora("mercadeo_solicitada", "solicitud_mercadeo", $id, mer_folio($id)." · ".$tipo." · ".($d["solicitante"] ? $d["solicitante"]." · " : "").$d["titulo"]);
             if ($tipo === "actividad"){
                 notificar(array_merge($mercadeo->jefes_sede($d["sede_id"]), $mercadeo->gerentes(), $mercadeo->gestores()), "mercadeo_solicitud",
