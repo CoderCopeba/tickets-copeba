@@ -26,8 +26,11 @@ function estado(s) {
 }
 function esActividad(s) { return s.smer_tipo === 'actividad'; }
 function apoyosTexto(s) {
-    return String(s.smer_apoyos || '').split(',').filter(Boolean).map(function (a) { return cat.apoyos[a] || a; }).join(', ');
+    return String(s.smer_apoyos || '').split(',').filter(Boolean).map(function (a) {
+        return (cat.apoyos[a] || a) + (a === 'donacion' && s.smer_monto ? ' (' + quetzales(s.smer_monto) + ')' : '');
+    }).join(', ');
 }
+function quetzales(n) { return 'Q' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function tieneApoyo(s, a) { return String(s.smer_apoyos || '').split(',').indexOf(a) !== -1; }
 function cuantosVistos(s) { return ['agencia', 'gerencia', 'mercadeo'].filter(function (q) { return s['vb_' + q + '_usu']; }).length; }
 function fechaHora(f, h) { return f ? Copeba.fecha(f) + (h ? ' ' + h : '') : ''; }
@@ -94,6 +97,7 @@ $(function () {
             { titulo: 'Solicitantes de respaldo', valor: function (s) { return s.respaldos || ''; } },
             { titulo: 'Nombre o tipo de actividad', valor: function (s) { return s.smer_titulo; } },
             { titulo: 'Qué piden', valor: apoyosTexto },
+            { titulo: 'Monto de la donación (Q)', valor: function (s) { return s.smer_monto || ''; } },
             { titulo: 'Fecha requerida', valor: function (s) { return s.fech_requerida || ''; } },
             { titulo: 'Hora de entrega', valor: function (s) { return s.hora_entrega || ''; } },
             { titulo: 'Fecha de la actividad', valor: function (s) { return s.fech_evento || ''; } },
@@ -227,6 +231,7 @@ function llenarEdicion(r) {
     poner('#nv_lugar', s.smer_lugar);
     poner('#nv_descrip', s.smer_descrip);
     poner('#nv_observacion', s.smer_observacion);
+    poner('#nv_monto', s.smer_monto);
     poner('#nv_requerida', s.fech_requerida);
     poner('#nv_hora_entrega', s.hora_entrega);
     poner('#nv_devolver', s.fech_devolver);
@@ -287,6 +292,7 @@ function mostrarSecciones() {
     var marcado = function (a) { return act && $('#nv_apoyos input[value="' + a + '"]').prop('checked'); };
     $('#form_nueva [data-para="actividad"]').prop('hidden', !act);
     $('#form_nueva [data-para="prestacion"]').prop('hidden', !marcado('prestacion'));
+    $('#form_nueva [data-para="donacion"]').prop('hidden', !marcado('donacion'));
     $('#form_nueva [data-para="promotor"]').prop('hidden', !marcado('promotor'));
     $('#form_nueva [data-para="presencia"]').prop('hidden', !marcado('presencia'));
     etiqueta('#nv_hora_entrega_lbl', 'Hora de entrega', marcado('prestacion'));

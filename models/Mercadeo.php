@@ -158,7 +158,7 @@ class Mercadeo extends Conectar {
 
     const SQL_SOLICITUD = "
         SELECT s.smer_id, s.smer_tipo, s.eve_id, s.usu_id, s.sede_id, s.smer_solicitante, s.smer_contacto, s.smer_telefono,
-               s.smer_titulo, s.smer_apoyos, s.smer_descrip, s.smer_lugar,
+               s.smer_titulo, s.smer_apoyos, s.smer_monto, s.smer_descrip, s.smer_lugar,
                s.fech_requerida, TIME_FORMAT(s.hora_entrega, '%H:%i') AS hora_entrega,
                s.fech_evento, TIME_FORMAT(s.hora_evento, '%H:%i') AS hora_evento, s.fech_devolver,
                s.smer_observacion, s.arch_id, s.smer_estado, s.smer_estado_obs,
@@ -313,11 +313,11 @@ class Mercadeo extends Conectar {
             $pdo->prepare("INSERT INTO tm_solicitud_mercadeo
                     (smer_tipo, eve_id, usu_id, sede_id, smer_solicitante, smer_contacto, smer_telefono, smer_titulo, smer_apoyos,
                      smer_descrip, smer_lugar, fech_requerida, hora_entrega, fech_evento, hora_evento, fech_devolver,
-                     smer_observacion, arch_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                     smer_observacion, arch_id, smer_monto)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 ->execute(array($d["tipo"], $eve_id, (int)$d["usu_id"], $d["sede_id"], $d["solicitante"], $d["contacto"], $d["telefono"],
                                 $d["titulo"], $d["apoyos"], $d["descrip"], $d["lugar"], $d["requerida"], $d["hora_entrega"],
-                                $d["evento"], $d["hora_evento"], $d["devolver"], $d["observacion"], $d["arch_id"]));
+                                $d["evento"], $d["hora_evento"], $d["devolver"], $d["observacion"], $d["arch_id"], $d["monto"]));
             $id = (int)$pdo->lastInsertId();
             $per = $pdo->prepare("INSERT INTO td_solicitud_mercadeo_persona (smer_id, usu_id, smpe_apoyo) VALUES (?, ?, ?)");
             foreach ($personas as $usu => $apoyo){ $per->execute(array($id, (int)$usu, $apoyo)); }
@@ -341,13 +341,13 @@ class Mercadeo extends Conectar {
             $n = $this->ejecutar("
                 UPDATE tm_solicitud_mercadeo SET sede_id = ?, smer_solicitante = ?, smer_contacto = ?, smer_telefono = ?, smer_titulo = ?,
                        smer_apoyos = ?, smer_descrip = ?, smer_lugar = ?, fech_requerida = ?, hora_entrega = ?, fech_evento = ?, hora_evento = ?,
-                       fech_devolver = ?, smer_observacion = ?, arch_id = ?, smer_estado = 'pendiente',
+                       fech_devolver = ?, smer_observacion = ?, arch_id = ?, smer_monto = ?, smer_estado = 'pendiente',
                        vb_agencia_usu = NULL, vb_agencia_fech = NULL, vb_gerencia_usu = NULL, vb_gerencia_fech = NULL,
                        vb_mercadeo_usu = NULL, vb_mercadeo_fech = NULL, fech_modi = NOW()
                 WHERE smer_id = ? AND est = 1 AND smer_estado IN (".self::marcas(self::EDITABLES).")",
                 array_merge(array($d["sede_id"], $d["solicitante"], $d["contacto"], $d["telefono"], $d["titulo"], $d["apoyos"], $d["descrip"],
                       $d["lugar"], $d["requerida"], $d["hora_entrega"], $d["evento"], $d["hora_evento"], $d["devolver"], $d["observacion"],
-                      $d["arch_id"], $id), self::EDITABLES));
+                      $d["arch_id"], $d["monto"], $id), self::EDITABLES));
             if ($n === 0){ $pdo->rollBack(); return false; }
             if (!empty($s["eve_id"])){
                 $eve_id = (int)$s["eve_id"];

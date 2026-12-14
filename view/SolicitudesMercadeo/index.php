@@ -91,6 +91,12 @@
                     </div>
                 </div>
 
+                <div class="cp-campo" data-para="donacion">
+                    <label for="nv_monto">Monto de la donación en quetzales (opcional)</label>
+                    <input type="text" class="cp-control" id="nv_monto" name="monto" maxlength="15" inputmode="decimal" autocomplete="off" placeholder="Ej. 1,500.00" style="max-width:220px" aria-describedby="nv_monto_ayuda">
+                    <small class="cp-suave cp-bloque" id="nv_monto_ayuda">Si piden cosas y no dinero, déjalo vacío y explícalo en la descripción.</small>
+                </div>
+
                 <div class="cp-campo" data-para="promotor">
                     <label for="nv_promotores">Promotor que va <span class="cp-obligatorio" id="nv_promotores_ob" aria-hidden="true">*</span></label>
                     <select class="cp-control" id="nv_promotores" name="promotores" multiple></select>

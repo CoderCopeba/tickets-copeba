@@ -1198,6 +1198,7 @@ CREATE TABLE IF NOT EXISTS `tm_solicitud_mercadeo` (
   `smer_telefono` varchar(20) DEFAULT NULL COMMENT 'Actividad: teléfono del contacto',
   `smer_titulo` varchar(200) NOT NULL COMMENT 'Nombre o tipo de actividad, o el trabajo',
   `smer_apoyos` varchar(80) DEFAULT NULL COMMENT 'Actividad: prestacion,patrocinio,donacion,promotor,presencia',
+  `smer_monto` decimal(12,2) DEFAULT NULL COMMENT 'Donación: monto pedido en quetzales (NULL = en especie o sin monto)',
   `smer_descrip` varchar(2000) DEFAULT NULL COMMENT 'Descripción de la solicitud',
   `smer_lugar` varchar(200) DEFAULT NULL,
   `fech_requerida` date DEFAULT NULL COMMENT 'Cuándo se requiere (entrega); trabajo: para cuándo',

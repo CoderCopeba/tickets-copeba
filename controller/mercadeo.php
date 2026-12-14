@@ -51,6 +51,15 @@
         if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v)){ mer_error("La hora no es válida."); }
         return $v;
     }
+    /* "Q1,500.50" -> 1500.5; vacío -> null */
+    function mer_dinero($campo, $nombre){
+        $v = str_replace(array("Q", "q", " "), "", mer_texto($campo, 30));
+        if ($v === ""){ return null; }
+        if (!preg_match('/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/', $v)){ mer_error("Escribe ".$nombre." solo con números, por ejemplo 1500 o 1,500.50."); }
+        $v = round((float)str_replace(",", "", $v), 2);
+        if ($v <= 0 || $v > 9999999.99){ mer_error("Revisa ".$nombre.": debe ser mayor que cero y menor de 10 millones."); }
+        return $v;
+    }
     function mer_folio($id){ return "SM-".str_pad((string)(int)$id, 4, "0", STR_PAD_LEFT); }
     function mer_fmt($fecha){ return $fecha ? date("d/m/Y", strtotime($fecha)) : ""; }
     function mer_gestor(){
@@ -189,7 +198,7 @@
         $d = array(
             "tipo" => $tipo, "usu_id" => $solicita, "usu_registra" => $yo, "sede_id" => null,
             "solicitante" => null, "contacto" => null, "telefono" => null, "respaldos" => array(),
-            "titulo" => mer_texto("titulo", 200), "apoyos" => null,
+            "titulo" => mer_texto("titulo", 200), "apoyos" => null, "monto" => null,
             "descrip" => mer_texto("descrip", 2000) ?: null, "lugar" => null,
             "requerida" => null, "hora_entrega" => null, "evento" => null, "hora_evento" => null, "devolver" => null,
             "observacion" => mer_texto("observacion", 1000) ?: null, "arch_id" => null,
@@ -225,6 +234,7 @@
             $apoyos = array_values(array_intersect(array_keys(Mercadeo::APOYOS), array_map("strval", (array)($_POST["apoyos"] ?? array()))));
             if (!$apoyos){ mer_error("Marca qué apoyo piden (prestación, patrocinio, donación, promotor o presencia)."); }
             $d["apoyos"] = implode(",", $apoyos);
+            if (in_array("donacion", $apoyos, true)){ $d["monto"] = mer_dinero("monto", "el monto de la donación"); }
             $prestacion = in_array("prestacion", $apoyos, true);
             $f = mer_fechas_actividad($prestacion);
             $d["requerida"] = $f["fech_requerida"]; $d["hora_entrega"] = $f["hora_entrega"];
@@ -295,6 +305,7 @@
     function mer_cambios(Mercadeo $m, array $s, array $d, array $renglones, array $personas){
         $fecha = function ($f, $h){ return trim(mer_fmt($f)." ".$h); };
         $apoyos = function ($a){ return implode(", ", array_map(function ($x){ return Mercadeo::APOYOS[$x] ?? $x; }, array_filter(explode(",", (string)$a)))); };
+        $q = function ($n){ return $n === null ? "" : "Q".number_format((float)$n, 2); };
         $r = array();
         foreach (array(
             "Institución" => array($s["smer_solicitante"], $d["solicitante"]),
@@ -304,6 +315,7 @@
             "Título" => array($s["smer_titulo"], $d["titulo"]),
             "Lugar" => array($s["smer_lugar"], $d["lugar"]),
             "Qué piden" => array($apoyos($s["smer_apoyos"]), $apoyos($d["apoyos"])),
+            "Monto de la donación" => array($q($s["smer_monto"]), $q($d["monto"])),
             "Fecha requerida" => array($fecha($s["fech_requerida"], $s["hora_entrega"]), $fecha($d["requerida"], $d["hora_entrega"])),
             "Actividad" => array($fecha($s["fech_evento"], $s["hora_evento"]), $fecha($d["evento"], $d["hora_evento"])),
             "Devolución" => array(mer_fmt($s["fech_devolver"]), mer_fmt($d["devolver"])),
