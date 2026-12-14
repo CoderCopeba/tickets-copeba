@@ -1,11 +1,13 @@
 <?php
     /* Solicitudes a Mercadeo.
-       - Actividad: lo que pide una institución, persona o grupo de fuera. La registra la secretaria
-         de la agencia con la carta en PDF; la confirman Jefe de Agencia, Gerencia y Mercadeo.
+       - Actividad: lo que pide una institución, persona o grupo de fuera. La registra Atención al
+         Asociado con la carta en PDF; la confirman Jefe de Agencia, Gerencia y Mercadeo.
        - Trabajo: pedido interno a Mercadeo (diseño, publicidad).
        Quien registra ve las suyas y las de su agencia; Mercadeo y Gerencia ven todas. */
     require_once("../../config/conexion.php");
     requiere_sesion("vista");
+    if (!entra_mercadeo()){ auth_denegar(403, "vista", "Las solicitudes a Mercadeo las registra Atención al Asociado."); }
+    $registra = tiene_permiso("mercadeo_solicitar");
     $gestiona = gestiona_mercadeo();
     $todas = $gestiona || tiene_permiso("mercadeo_gerencia") || es_admin();
 ?>
@@ -26,7 +28,7 @@
                     <h1><?php echo $todas ? "Solicitudes a Mercadeo" : "Solicitudes de mi agencia a Mercadeo"; ?></h1>
                 </div>
                 <div class="cp-encabezado-acciones">
-                    <button type="button" class="cp-btn cp-btn-primario" id="btn_nueva"><?php echo icono("mas", 16, 2); ?> Nueva solicitud</button>
+                    <?php if ($registra) { ?><button type="button" class="cp-btn cp-btn-primario" id="btn_nueva"><?php echo icono("mas", 16, 2); ?> Nueva solicitud</button><?php } ?>
                 </div>
             </header>
 
@@ -48,7 +50,7 @@
                 </div>
 
                 <!-- Quién la hizo: escribe su usuario. El historial guarda aparte qué cuenta la subió -->
-                <div class="cp-campo"><label for="nv_usuario">Usuario que hizo la solicitud <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_usuario" name="usu_solicita" maxlength="50" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ej. cp01abcd" aria-describedby="nv_usuario_nom"><small class="cp-suave" id="nv_usuario_nom" aria-live="polite"></small></div>
+                <div class="cp-campo" id="nv_usuario_caja"><label for="nv_usuario">Usuario que hizo la solicitud <span class="cp-obligatorio" aria-hidden="true">*</span></label><input type="text" class="cp-control" id="nv_usuario" name="usu_solicita" maxlength="50" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ej. cp01abcd" aria-describedby="nv_usuario_nom"><small class="cp-suave" id="nv_usuario_nom" aria-live="polite"></small></div>
 
                 <!-- Actividad -->
                 <div data-para="actividad">
@@ -104,7 +106,7 @@
 
                 <div data-para="actividad">
                     <div class="cp-campo"><label for="nv_observacion">Observación (opcional)</label><textarea class="cp-control" id="nv_observacion" name="observacion" maxlength="1000" rows="2"></textarea></div>
-                    <div class="cp-campo"><span class="cp-etiqueta">Carta de la solicitud <span class="cp-obligatorio" aria-hidden="true">*</span></span><input type="file" id="nv_archivo" name="archivo" accept="application/pdf,image/jpeg,image/png,image/webp" data-cp-archivo data-texto="Sube la carta de la institución" data-ayuda="PDF o foto de la carta · máx. 5 MB"></div>
+                    <div class="cp-campo"><span class="cp-etiqueta">Carta de la solicitud <span class="cp-obligatorio" aria-hidden="true">*</span></span><input type="file" id="nv_archivo" name="archivo" accept="application/pdf,image/jpeg,image/png,image/webp" data-cp-archivo data-texto="Sube la carta de la institución" data-ayuda="PDF o foto de la carta · máx. 5 MB"><small class="cp-suave" id="nv_carta_actual" hidden>Ya tiene carta: se queda la misma si no subes otra.</small></div>
                 </div>
             </div>
             <footer>

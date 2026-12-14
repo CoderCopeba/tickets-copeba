@@ -33,6 +33,8 @@ class Mercadeo extends Conectar {
     const ABIERTAS = array("pendiente", "revision", "confirmada", "reprogramada", "entregada", "proceso");
     /* Antes de entregar: se puede dar visto bueno, reprogramar, rechazar o cancelar */
     const ANTES_DE_ENTREGAR = array("pendiente", "revision", "confirmada", "reprogramada");
+    /* Se puede editar mientras no esté confirmada */
+    const EDITABLES = array("pendiente", "revision");
     const AREA_JEFATURA = "Jefatura de Agencia";
 
     private function todos($sql, array $p = array()){
@@ -109,6 +111,17 @@ class Mercadeo extends Conectar {
                OR EXISTS(SELECT 1 FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id AND pu.perm_clave = 'mercadeo_gestionar' AND pu.perm_valor = 1))"));
     }
 
+    /* Quienes pueden registrar solicitudes: Atención al Asociado, Mercadeo, quien tenga el permiso dado y el administrador */
+    public function solicitantes(){
+        return self::ids($this->todos("
+            SELECT u.usu_id FROM tm_usuario u
+            WHERE u.est = 1 AND (u.rol_id = ?
+               OR ((".SQL_ES_ATENCION." OR ".SQL_ES_MERCADEO.")
+                   AND NOT EXISTS(SELECT 1 FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id AND pu.perm_clave = 'mercadeo_solicitar' AND pu.perm_valor = 0))
+               OR EXISTS(SELECT 1 FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id AND pu.perm_clave = 'mercadeo_solicitar' AND pu.perm_valor = 1))",
+            array(ROL_ADMIN)));
+    }
+
     /* Gerencia: Responsable de Gerencia y Administración (salvo que se le quite) y quien tenga el permiso dado */
     public function gerentes(){
         return self::ids($this->todos("
@@ -171,9 +184,9 @@ class Mercadeo extends Conectar {
                  WHERE r.eve_id = s.eve_id AND r.evr_estado <> 'cancelado') AS equipo,
                (SELECT GROUP_CONCAT(p.usu_usuario ORDER BY p.usu_usuario SEPARATOR ', ')
                   FROM td_solicitud_mercadeo_persona sp INNER JOIN tm_usuario p ON p.usu_id = sp.usu_id
-                 WHERE sp.smer_id = s.smer_id) AS personas,
+                 WHERE sp.smer_id = s.smer_id AND sp.est = 1) AS personas,
                (SELECT GROUP_CONCAT(CONCAT_WS(' · ', c.smco_nombre, c.smco_telefono) ORDER BY c.smco_id SEPARATOR ', ')
-                  FROM td_solicitud_mercadeo_contacto c WHERE c.smer_id = s.smer_id) AS respaldos
+                  FROM td_solicitud_mercadeo_contacto c WHERE c.smer_id = s.smer_id AND c.est = 1) AS respaldos
         FROM tm_solicitud_mercadeo s
         INNER JOIN tm_usuario u ON u.usu_id = s.usu_id
         LEFT JOIN tm_sede se ON se.sede_id = s.sede_id
@@ -242,7 +255,13 @@ class Mercadeo extends Conectar {
         return $this->todos("
             SELECT u.usu_id, u.usu_usuario, TRIM(CONCAT(u.usu_nom, ' ', u.usu_ape)) AS nombre
             FROM td_solicitud_mercadeo_persona sp INNER JOIN tm_usuario u ON u.usu_id = sp.usu_id
-            WHERE sp.smer_id = ? ORDER BY u.usu_usuario", array((int)$smer_id));
+            WHERE sp.smer_id = ? AND sp.est = 1 ORDER BY u.usu_usuario", array((int)$smer_id));
+    }
+
+    /* Solicitantes o teléfonos de respaldo */
+    public function respaldos_de($smer_id){
+        return $this->todos("SELECT smco_nombre, smco_telefono FROM td_solicitud_mercadeo_contacto
+                             WHERE smer_id = ? AND est = 1 ORDER BY smco_id", array((int)$smer_id));
     }
 
     /* Historial: cambios de estado, vistos buenos y notas, del más antiguo al más reciente */
@@ -313,6 +332,55 @@ class Mercadeo extends Conectar {
                            VALUES (?, ?, 'estado', 'pendiente', 'Solicitud registrada')")->execute(array($id, (int)$d["usu_registra"]));
             $pdo->commit();
             return $id;
+        } catch (Exception $e){ $pdo->rollBack(); throw $e; }
+    }
+
+    /* Edición antes de confirmarse, todo o nada. Los vistos buenos se borran: se dieron sobre otros datos.
+       La cuenta de la aplicación no puede borrar filas: lo que ya no va queda con est = 0 (o la reserva, cancelada).
+       Devuelve false si la solicitud ya no se puede editar. */
+    public function editar(array $s, array $d, array $renglones, array $personas, $bod_id, $usu_id, $texto){
+        $id = (int)$s["smer_id"];
+        $pdo = $this->Conexion();
+        $pdo->beginTransaction();
+        try {
+            $n = $this->ejecutar("
+                UPDATE tm_solicitud_mercadeo SET sede_id = ?, smer_solicitante = ?, smer_contacto = ?, smer_telefono = ?, smer_titulo = ?,
+                       smer_apoyos = ?, smer_descrip = ?, smer_lugar = ?, fech_requerida = ?, hora_entrega = ?, fech_evento = ?, hora_evento = ?,
+                       fech_devolver = ?, smer_observacion = ?, arch_id = ?, smer_estado = 'pendiente',
+                       vb_agencia_usu = NULL, vb_agencia_fech = NULL, vb_gerencia_usu = NULL, vb_gerencia_fech = NULL,
+                       vb_mercadeo_usu = NULL, vb_mercadeo_fech = NULL, fech_modi = NOW()
+                WHERE smer_id = ? AND est = 1 AND smer_estado IN (".self::marcas(self::EDITABLES).")",
+                array_merge(array($d["sede_id"], $d["solicitante"], $d["contacto"], $d["telefono"], $d["titulo"], $d["apoyos"], $d["descrip"],
+                      $d["lugar"], $d["requerida"], $d["hora_entrega"], $d["evento"], $d["hora_evento"], $d["devolver"], $d["observacion"],
+                      $d["arch_id"], $id), self::EDITABLES));
+            if ($n === 0){ $pdo->rollBack(); return false; }
+            if (!empty($s["eve_id"])){
+                $eve_id = (int)$s["eve_id"];
+                $this->ejecutar("UPDATE tm_evento SET eve_nombre = ?, eve_descrip = ?, sede_id = ? WHERE eve_id = ?",
+                    array(mb_substr($d["titulo"]." · ".$d["solicitante"], 0, 150), $d["descrip"], $d["sede_id"], $eve_id));
+                $this->ejecutar("UPDATE td_evento_recurso SET evr_estado = 'cancelado' WHERE eve_id = ? AND evr_estado = 'reservado'", array($eve_id));
+                $f = self::fechas_evento(array("fech_evento" => $d["evento"], "hora_evento" => $d["hora_evento"],
+                                               "fech_requerida" => $d["requerida"], "hora_entrega" => $d["hora_entrega"], "fech_devolver" => $d["devolver"]));
+                foreach ($renglones as $art_id => $cantidad){
+                    $this->ejecutar("INSERT INTO td_evento_recurso (eve_id, bod_id, art_id, evr_cantidad, fech_salida, fech_devolver, usu_crea)
+                                     VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        array($eve_id, (int)$bod_id, (int)$art_id, (int)$cantidad, $f["salida"], $f["vuelve"], (int)$usu_id));
+                }
+            }
+            $this->ejecutar("UPDATE td_solicitud_mercadeo_persona SET est = 0 WHERE smer_id = ?", array($id));
+            foreach ($personas as $usu){
+                $this->ejecutar("INSERT INTO td_solicitud_mercadeo_persona (smer_id, usu_id, est) VALUES (?, ?, 1)
+                                 ON DUPLICATE KEY UPDATE est = 1", array($id, (int)$usu));
+            }
+            $this->ejecutar("UPDATE td_solicitud_mercadeo_contacto SET est = 0 WHERE smer_id = ?", array($id));
+            foreach ($d["respaldos"] as $r){
+                $this->ejecutar("INSERT INTO td_solicitud_mercadeo_contacto (smer_id, smco_nombre, smco_telefono) VALUES (?, ?, ?)",
+                                array($id, $r["nombre"], $r["telefono"]));
+            }
+            $this->anotar($id, $usu_id, "edicion", "pendiente", $texto);
+            $this->sincronizar_evento($id);
+            $pdo->commit();
+            return true;
         } catch (Exception $e){ $pdo->rollBack(); throw $e; }
     }
 

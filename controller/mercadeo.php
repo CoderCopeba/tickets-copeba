@@ -1,9 +1,10 @@
 <?php
     /* Mercadeo: equipo para eventos (bocinas, carrileras, toldos) y solicitudes.
        - El equipo lo manejan quienes tienen el permiso "Gestionar Mercadeo" (Mercadeo y Diseño).
-       - Solicitudes de ACTIVIDAD (institución, persona o grupo de fuera): las registra la agencia
+       - Solicitudes de ACTIVIDAD (institución, persona o grupo de fuera): las registra Atención al Asociado
          con la carta en PDF; necesitan el visto bueno del Jefe de Agencia, de Gerencia y de Mercadeo.
-       - Solicitudes de TRABAJO (internas): cualquiera las pide y Mercadeo las atiende.
+       - Solicitudes de TRABAJO (internas): las registra Atención al Asociado o Mercadeo, y Mercadeo las atiende.
+       - Se editan mientras no estén confirmadas; las demás áreas no entran.
        - Ven una solicitud: quien la registró, su agencia, su Jefe de Agencia, Gerencia y Mercadeo.
        Cada operación vuelve a comprobar el permiso y el estado en el servidor. */
     require_once("../config/conexion.php");
@@ -13,6 +14,7 @@
     /* Ver el PDF de una solicitud: se abre en otra pestaña, por eso responde como vista */
     if (($_GET["op"] ?? "") === "archivo"){
         requiere_sesion("vista");
+        if (!entra_mercadeo()){ auth_denegar(403, "vista"); }
         $m = new Mercadeo();
         try {
             $id = (int)($_GET["id"] ?? 0) > 0 ? $m->solicitud_de_archivo((int)$_GET["id"]) : null;
@@ -25,6 +27,7 @@
     }
 
     requiere_sesion("ajax");
+    if (!entra_mercadeo()){ auth_denegar(403, "ajax", "No tienes acceso a Mercadeo."); }
     header("Content-Type: application/json; charset=utf-8");
     $mercadeo = new Mercadeo();
     $bodega = new Bodega();
@@ -129,6 +132,7 @@
                                               || (in_array($e, array("confirmada", "reprogramada"), true) && !$hay_equipo && Mercadeo::con_vistos($s)))
                                            : $e === "proceso"),
             "tomar"       => !$act && $mer && $e === "pendiente",
+            "editar"      => tiene_permiso("mercadeo_solicitar") && ($agencia || $mer) && in_array($e, Mercadeo::EDITABLES, true),
             "llamada"     => Mercadeo::resultado($s) !== null,
             "nota"        => true,
         );
@@ -176,6 +180,136 @@
             if ($f["fech_devolver"] < $f["fech_evento"]){ mer_error("La devolución no puede ser antes de la actividad."); }
         }
         return $f;
+    }
+
+    /* Lee y valida el formulario de una solicitud. $s: la que se edita (la carta es opcional y se queda la actual).
+       Devuelve array(datos, renglones [art_id => cantidad], personas, bod_id) */
+    function mer_leer_solicitud(Mercadeo $mercadeo, $tipo, $solicita, $yo, ?array $s = null){
+        require_once("../models/Usuario.php");
+        $d = array(
+            "tipo" => $tipo, "usu_id" => $solicita, "usu_registra" => $yo, "sede_id" => null,
+            "solicitante" => null, "contacto" => null, "telefono" => null, "respaldos" => array(),
+            "titulo" => mer_texto("titulo", 200), "apoyos" => null,
+            "descrip" => mer_texto("descrip", 2000) ?: null, "lugar" => null,
+            "requerida" => null, "hora_entrega" => null, "evento" => null, "hora_evento" => null, "devolver" => null,
+            "observacion" => mer_texto("observacion", 1000) ?: null, "arch_id" => null,
+        );
+        $renglones = array();
+        $personas = array();
+        $bod_id = null;
+        if ($tipo === "actividad"){
+            /* Agencia solicitante: una de la lista */
+            $d["sede_id"] = mer_entero("sede_id");
+            if (!in_array($d["sede_id"], array_map("intval", array_column($mercadeo->sedes(), "sede_id")), true)){ mer_error("Elige la agencia."); }
+            $d["solicitante"] = mer_texto("solicitante", 200);
+            $d["contacto"] = mer_texto("contacto", 150);
+            $d["telefono"] = preg_replace('/[\s\-]/', "", mer_texto("telefono", 30));
+            $d["lugar"] = mer_texto("lugar", 200);
+            if ($d["solicitante"] === ""){ mer_error("Escribe la institución, persona o grupo que pide."); }
+            if ($d["titulo"] === ""){ mer_error("Escribe el nombre o tipo de actividad."); }
+            if ($d["contacto"] === ""){ mer_error("Escribe el nombre del solicitante."); }
+            if (!preg_match('/^\d{8}$/', $d["telefono"])){ mer_error("El teléfono del solicitante debe tener 8 dígitos."); }
+            /* Solicitantes o teléfonos de respaldo: basta uno de los dos datos por renglón */
+            $tels = (array)($_POST["respaldo_telefono"] ?? array());
+            foreach ((array)($_POST["respaldo_nombre"] ?? array()) as $i => $nombre){
+                $nombre = mb_substr(trim((string)$nombre), 0, 150);
+                $tel = preg_replace('/[\s\-]/', "", trim((string)($tels[$i] ?? "")));
+                if ($nombre === "" && $tel === ""){ continue; }
+                if ($tel !== "" && !preg_match('/^\d{8}$/', $tel)){ mer_error("El teléfono de respaldo debe tener 8 dígitos."); }
+                $d["respaldos"][] = array("nombre" => $nombre ?: null, "telefono" => $tel ?: null);
+            }
+            if (count($d["respaldos"]) > 5){ mer_error("Puedes agregar hasta 5 solicitantes de respaldo."); }
+            if ($d["lugar"] === ""){ mer_error("Escribe el lugar de la actividad."); }
+            if ($d["descrip"] === null){ mer_error("Describe lo que piden."); }
+            $apoyos = array_values(array_intersect(array_keys(Mercadeo::APOYOS), array_map("strval", (array)($_POST["apoyos"] ?? array()))));
+            if (!$apoyos){ mer_error("Marca qué apoyo piden (prestación, patrocinio, donación, promotor o presencia)."); }
+            $d["apoyos"] = implode(",", $apoyos);
+            $prestacion = in_array("prestacion", $apoyos, true);
+            $f = mer_fechas_actividad($prestacion);
+            $d["requerida"] = $f["fech_requerida"]; $d["hora_entrega"] = $f["hora_entrega"];
+            $d["evento"] = $f["fech_evento"]; $d["hora_evento"] = $f["hora_evento"]; $d["devolver"] = $f["fech_devolver"];
+            if ($prestacion){
+                $b = mer_bodega($mercadeo);
+                $bod_id = (int)$b["bod_id"];
+                $validos = array_map("intval", array_column($mercadeo->articulos($b["bod_id"]), "art_id"));
+                $arts = (array)($_POST["art_id"] ?? array());
+                $cants = (array)($_POST["cantidad"] ?? array());
+                foreach ($arts as $i => $art){
+                    $art = (int)$art; $cant = (int)($cants[$i] ?? 0);
+                    if ($art <= 0 && $cant <= 0){ continue; }
+                    if (!in_array($art, $validos, true)){ mer_error("Elige el equipo de cada renglón."); }
+                    if ($cant <= 0 || $cant > 1000){ mer_error("La cantidad de cada renglón debe ser mayor que cero."); }
+                    $renglones[$art] = ($renglones[$art] ?? 0) + $cant;
+                }
+                if (!$renglones){ mer_error("Agrega al menos un equipo para la prestación."); }
+                if (count($renglones) > 30){ mer_error("Son demasiados renglones."); }
+            }
+            if (in_array("presencia", $apoyos, true)){
+                require_once("../models/Usuario.php");
+                $activos = array_map("intval", array_column((new Usuario())->directorio(), "usu_id"));
+                $personas = array_values(array_unique(array_map("intval", (array)($_POST["personas"] ?? array()))));
+                if (!$personas){ mer_error("Elige al personal que va (presencia)."); }
+                if (count($personas) > 50 || array_diff($personas, $activos)){ mer_error("Revisa el personal que va."); }
+            }
+            /* La carta es obligatoria; al editar, si no suben otra se queda la actual */
+            $sube = (int)($_FILES["archivo"]["error"] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+            if ($s !== null && $s["arch_id"] && !$sube){
+                $d["arch_id"] = (int)$s["arch_id"];
+                return array($d, $renglones, $personas, $bod_id);
+            }
+            $m = Archivo::validar($_FILES["archivo"] ?? null);
+            if ($m !== null){ mer_error("PDF de la solicitud: ".$m); }
+            /* Aviso de duplicado: la pantalla pregunta y vuelve a enviar con confirmar=1 */
+            $dup = $s !== null ? null : $mercadeo->duplicada($d["solicitante"], $d["evento"]);
+            if ($dup !== null && empty($_POST["confirmar"])){
+                echo json_encode(array("status" => "duplicado", "smer_id" => $dup,
+                    "message" => "Ya hay una solicitud abierta (".mer_folio($dup).") de ".$d["solicitante"]." para el ".mer_fmt($d["evento"]).". ¿Registrar otra de todos modos?"));
+                exit();
+            }
+            $d["arch_id"] = (new Archivo())->guardar($_FILES["archivo"], $yo);
+        } else {
+            $mis = $s !== null ? array($s["sede_id"]) : $mercadeo->sedes_de($solicita);
+            $d["sede_id"] = $mis ? $mis[0] : null;
+            $d["requerida"] = mer_fecha("fech_requerida");
+            if ($d["titulo"] === ""){ mer_error("Escribe qué trabajo necesitas."); }
+            if ($d["descrip"] === null){ mer_error("Describe el trabajo (medidas, textos, cantidad...)."); }
+            if ($d["requerida"] !== null && $d["requerida"] < date("Y-m-d")){ mer_error("La fecha en que lo necesitas no puede ser pasada."); }
+        }
+        return array($d, $renglones, $personas, $bod_id);
+    }
+
+    /* Qué cambió al editar, para el historial ("Lugar: A → B; Equipo: ...") */
+    function mer_cambios(Mercadeo $m, array $s, array $d, array $renglones, array $personas){
+        $fecha = function ($f, $h){ return trim(mer_fmt($f)." ".$h); };
+        $apoyos = function ($a){ return implode(", ", array_map(function ($x){ return Mercadeo::APOYOS[$x] ?? $x; }, array_filter(explode(",", (string)$a)))); };
+        $sedes = array_column($m->sedes(), "sede_nom", "sede_id");
+        $r = array();
+        foreach (array(
+            "Agencia" => array($s["sede_nom"], $sedes[$d["sede_id"]] ?? $s["sede_nom"]),
+            "Institución" => array($s["smer_solicitante"], $d["solicitante"]),
+            "Solicitante" => array($s["smer_contacto"], $d["contacto"]),
+            "Teléfono" => array($s["smer_telefono"], $d["telefono"]),
+            "Respaldos" => array($s["respaldos"], implode(", ", array_map(function ($x){ return implode(" · ", array_filter(array($x["nombre"], $x["telefono"]))); }, $d["respaldos"]))),
+            "Título" => array($s["smer_titulo"], $d["titulo"]),
+            "Lugar" => array($s["smer_lugar"], $d["lugar"]),
+            "Qué piden" => array($apoyos($s["smer_apoyos"]), $apoyos($d["apoyos"])),
+            "Fecha requerida" => array($fecha($s["fech_requerida"], $s["hora_entrega"]), $fecha($d["requerida"], $d["hora_entrega"])),
+            "Actividad" => array($fecha($s["fech_evento"], $s["hora_evento"]), $fecha($d["evento"], $d["hora_evento"])),
+            "Devolución" => array(mer_fmt($s["fech_devolver"]), mer_fmt($d["devolver"])),
+        ) as $campo => $v){
+            if ((string)$v[0] !== (string)$v[1]){ $r[] = $campo.": ".($v[0] ?: "—")." → ".($v[1] ?: "—"); }
+        }
+        $antes = array();
+        foreach ($m->equipo_de($s) as $x){ $antes[(int)$x["art_id"]] = ($antes[(int)$x["art_id"]] ?? 0) + (int)$x["cantidad"]; }
+        ksort($antes); ksort($renglones);
+        if ($antes !== $renglones){ $r[] = "Equipo (antes: ".($s["equipo"] ?: "nada").")"; }
+        $iban = array_map("intval", array_column($m->personas_de($s["smer_id"]), "usu_id"));
+        sort($iban); sort($personas);
+        if ($iban !== $personas){ $r[] = "Personal que va (antes: ".($s["personas"] ?: "nadie").")"; }
+        if ((string)$s["smer_descrip"] !== (string)$d["descrip"]){ $r[] = "Descripción"; }
+        if ((string)$s["smer_observacion"] !== (string)$d["observacion"]){ $r[] = "Observación"; }
+        if ((int)$s["arch_id"] !== (int)$d["arch_id"]){ $r[] = "Carta nueva"; }
+        return $r;
     }
 
     try {
@@ -310,6 +444,7 @@
                 "sedes"     => $sedes,
                 "apoyos"    => Mercadeo::APOYOS,
                 "personas"  => (new Usuario())->directorio(),
+                "solicitan" => $mercadeo->solicitantes(),
                 "articulos" => $b ? $mercadeo->articulos($b["bod_id"]) : array(),
                 "lista"     => $mercadeo->lista($yo, mer_ve_todas()),
             ));
@@ -327,6 +462,7 @@
                 "solicitud"   => $s,
                 "equipo"      => $mercadeo->equipo_de($s),
                 "choques"     => $mercadeo->choques($s),
+                "respaldos"   => $mercadeo->respaldos_de($s["smer_id"]),
                 "personas"    => $mercadeo->personas_de($s["smer_id"]),
                 "seguimiento" => $seguimiento,
                 "puede"       => $puede,
@@ -335,6 +471,7 @@
 
         /* Registrar. Actividad: la agencia, con la carta en PDF. Trabajo: cualquiera. */
         case "sol_crear":
+            if (!tiene_permiso("mercadeo_solicitar")){ auth_denegar(403, "ajax", "Las solicitudes a Mercadeo las registra Atención al Asociado."); }
             $tipo = (string)($_POST["tipo"] ?? "");
             if (!in_array($tipo, Mercadeo::TIPOS_SOLICITUD, true)){ mer_error("Elige si es una actividad o un trabajo."); }
             /* Quien hizo la solicitud: escribe su usuario (cp01abcd). Quien la sube siempre sale de la sesión. */
@@ -346,90 +483,8 @@
                 if (mb_strtolower((string)$u["usu_usuario"]) === $usuario){ $solicita = (int)$u["usu_id"]; break; }
             }
             if ($solicita === null){ mer_error("El usuario ".$usuario." no existe o no está activo. Revisa que esté bien escrito."); }
-            $d = array(
-                "tipo" => $tipo, "usu_id" => $solicita, "usu_registra" => $yo, "sede_id" => null,
-                "solicitante" => null, "contacto" => null, "telefono" => null, "respaldos" => array(),
-                "titulo" => mer_texto("titulo", 200), "apoyos" => null,
-                "descrip" => mer_texto("descrip", 2000) ?: null, "lugar" => null,
-                "requerida" => null, "hora_entrega" => null, "evento" => null, "hora_evento" => null, "devolver" => null,
-                "observacion" => mer_texto("observacion", 1000) ?: null, "arch_id" => null,
-            );
-            $renglones = array();
-            $personas = array();
-            $bod_id = null;
-            if ($tipo === "actividad"){
-                /* Agencia solicitante: una de la lista */
-                $d["sede_id"] = mer_entero("sede_id");
-                if (!in_array($d["sede_id"], array_map("intval", array_column($mercadeo->sedes(), "sede_id")), true)){ mer_error("Elige la agencia."); }
-                $d["solicitante"] = mer_texto("solicitante", 200);
-                $d["contacto"] = mer_texto("contacto", 150);
-                $d["telefono"] = preg_replace('/[\s\-]/', "", mer_texto("telefono", 30));
-                $d["lugar"] = mer_texto("lugar", 200);
-                if ($d["solicitante"] === ""){ mer_error("Escribe la institución, persona o grupo que pide."); }
-                if ($d["titulo"] === ""){ mer_error("Escribe el nombre o tipo de actividad."); }
-                if ($d["contacto"] === ""){ mer_error("Escribe el nombre del solicitante."); }
-                if (!preg_match('/^\d{8}$/', $d["telefono"])){ mer_error("El teléfono del solicitante debe tener 8 dígitos."); }
-                /* Solicitantes o teléfonos de respaldo: basta uno de los dos datos por renglón */
-                $tels = (array)($_POST["respaldo_telefono"] ?? array());
-                foreach ((array)($_POST["respaldo_nombre"] ?? array()) as $i => $nombre){
-                    $nombre = mb_substr(trim((string)$nombre), 0, 150);
-                    $tel = preg_replace('/[\s\-]/', "", trim((string)($tels[$i] ?? "")));
-                    if ($nombre === "" && $tel === ""){ continue; }
-                    if ($tel !== "" && !preg_match('/^\d{8}$/', $tel)){ mer_error("El teléfono de respaldo debe tener 8 dígitos."); }
-                    $d["respaldos"][] = array("nombre" => $nombre ?: null, "telefono" => $tel ?: null);
-                }
-                if (count($d["respaldos"]) > 5){ mer_error("Puedes agregar hasta 5 solicitantes de respaldo."); }
-                if ($d["lugar"] === ""){ mer_error("Escribe el lugar de la actividad."); }
-                if ($d["descrip"] === null){ mer_error("Describe lo que piden."); }
-                $apoyos = array_values(array_intersect(array_keys(Mercadeo::APOYOS), array_map("strval", (array)($_POST["apoyos"] ?? array()))));
-                if (!$apoyos){ mer_error("Marca qué apoyo piden (prestación, patrocinio, donación, promotor o presencia)."); }
-                $d["apoyos"] = implode(",", $apoyos);
-                $prestacion = in_array("prestacion", $apoyos, true);
-                $f = mer_fechas_actividad($prestacion);
-                $d["requerida"] = $f["fech_requerida"]; $d["hora_entrega"] = $f["hora_entrega"];
-                $d["evento"] = $f["fech_evento"]; $d["hora_evento"] = $f["hora_evento"]; $d["devolver"] = $f["fech_devolver"];
-                if ($prestacion){
-                    $b = mer_bodega($mercadeo);
-                    $bod_id = (int)$b["bod_id"];
-                    $validos = array_map("intval", array_column($mercadeo->articulos($b["bod_id"]), "art_id"));
-                    $arts = (array)($_POST["art_id"] ?? array());
-                    $cants = (array)($_POST["cantidad"] ?? array());
-                    foreach ($arts as $i => $art){
-                        $art = (int)$art; $cant = (int)($cants[$i] ?? 0);
-                        if ($art <= 0 && $cant <= 0){ continue; }
-                        if (!in_array($art, $validos, true)){ mer_error("Elige el equipo de cada renglón."); }
-                        if ($cant <= 0 || $cant > 1000){ mer_error("La cantidad de cada renglón debe ser mayor que cero."); }
-                        $renglones[$art] = ($renglones[$art] ?? 0) + $cant;
-                    }
-                    if (!$renglones){ mer_error("Agrega al menos un equipo para la prestación."); }
-                    if (count($renglones) > 30){ mer_error("Son demasiados renglones."); }
-                }
-                if (in_array("presencia", $apoyos, true)){
-                    require_once("../models/Usuario.php");
-                    $activos = array_map("intval", array_column((new Usuario())->directorio(), "usu_id"));
-                    $personas = array_values(array_unique(array_map("intval", (array)($_POST["personas"] ?? array()))));
-                    if (!$personas){ mer_error("Elige al personal que va (presencia)."); }
-                    if (count($personas) > 50 || array_diff($personas, $activos)){ mer_error("Revisa el personal que va."); }
-                }
-                /* La carta es obligatoria */
-                $m = Archivo::validar($_FILES["archivo"] ?? null);
-                if ($m !== null){ mer_error("PDF de la solicitud: ".$m); }
-                /* Aviso de duplicado: la pantalla pregunta y vuelve a enviar con confirmar=1 */
-                $dup = $mercadeo->duplicada($d["solicitante"], $d["evento"]);
-                if ($dup !== null && empty($_POST["confirmar"])){
-                    echo json_encode(array("status" => "duplicado", "smer_id" => $dup,
-                        "message" => "Ya hay una solicitud abierta (".mer_folio($dup).") de ".$d["solicitante"]." para el ".mer_fmt($d["evento"]).". ¿Registrar otra de todos modos?"));
-                    exit();
-                }
-                $d["arch_id"] = (new Archivo())->guardar($_FILES["archivo"], $yo);
-            } else {
-                $mis = $mercadeo->sedes_de($solicita);
-                $d["sede_id"] = $mis ? $mis[0] : null;
-                $d["requerida"] = mer_fecha("fech_requerida");
-                if ($d["titulo"] === ""){ mer_error("Escribe qué trabajo necesitas."); }
-                if ($d["descrip"] === null){ mer_error("Describe el trabajo (medidas, textos, cantidad...)."); }
-                if ($d["requerida"] !== null && $d["requerida"] < date("Y-m-d")){ mer_error("La fecha en que lo necesitas no puede ser pasada."); }
-            }
+            if (!in_array($solicita, $mercadeo->solicitantes(), true)){ mer_error("El usuario ".$usuario." no tiene acceso a las solicitudes de Mercadeo."); }
+            list($d, $renglones, $personas, $bod_id) = mer_leer_solicitud($mercadeo, $tipo, $solicita, $yo);
             $id = $mercadeo->crear($d, $renglones, $personas, $bod_id);
             if ($solicita !== $yo){
                 notificar(array($solicita), "mercadeo_solicitud", "Se registró una solicitud a tu nombre · ".mer_folio($id), $d["titulo"],
@@ -445,6 +500,22 @@
                           "../SolicitudesMercadeo/?id=".$id, $id);
             }
             mer_ok(array("smer_id" => $id));
+            break;
+
+        /* Editar antes de que se confirme. Si ya tenía vistos buenos, hay que darlos de nuevo. */
+        case "sol_editar":
+            $s = mer_solicitud($mercadeo, mer_entero("smer_id"));
+            if (!mer_puede($mercadeo, $s)["editar"]){ auth_denegar(403, "ajax", "Esta solicitud ya no se puede editar."); }
+            list($d, $renglones, $personas, $bod_id) = mer_leer_solicitud($mercadeo, $s["smer_tipo"], (int)$s["usu_id"], $yo, $s);
+            $cambios = mer_cambios($mercadeo, $s, $d, $renglones, $personas);
+            if (!$cambios){ mer_error("No cambiaste nada."); }
+            $texto = implode("; ", $cambios);
+            if ($s["vb_agencia_usu"] || $s["vb_gerencia_usu"] || $s["vb_mercadeo_usu"]){ $texto = "Los vistos buenos se deben dar otra vez. ".$texto; }
+            if (!$mercadeo->editar($s, $d, $renglones, $personas, $bod_id, $yo, $texto)){ mer_error("La solicitud cambió mientras tanto y ya no se puede editar."); }
+            bitacora("mercadeo_editada", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"])." · ".mb_substr($texto, 0, 200));
+            $avisar = $s["smer_tipo"] === "actividad" ? array_merge($mercadeo->jefes_sede($d["sede_id"]), $mercadeo->gerentes()) : array();
+            mer_avisar(array_merge(mer_interesados($s), $avisar, $mercadeo->gestores()), $s, "Solicitud editada", $texto);
+            mer_ok();
             break;
 
         /* Visto bueno de Jefe de Agencia, Gerencia o Mercadeo */

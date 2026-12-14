@@ -4,8 +4,9 @@
 var URL_MER = '../../controller/mercadeo.php?op=';
 var GESTIONA = Number($('#mer_solicitudes').data('gestiona')) === 1;
 var TODAS = Number($('#mer_solicitudes').data('todas')) === 1;
-var cat = { articulos: [], sedes: [], personas: [], apoyos: {}, lista: [], yo: 0, hoy: '', mi_sede: null };
-var lista, actual = null;
+var cat = { articulos: [], sedes: [], personas: [], apoyos: {}, solicitan: [], lista: [], yo: 0, hoy: '', mi_sede: null };
+var lista, actual = null, detalle = null;
+var editando = null;   /* solicitud que se está editando, o null si es nueva */
 var ICO_SOL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
 
 var ESTADOS = {
@@ -114,7 +115,7 @@ $(function () {
 
     $('#lista').on('click', '[data-ver]', function () { abrirDetalle(Number($(this).attr('data-ver'))); });
     /* Hasta que lleguen agencias y usuarios no se puede abrir: saldría con las listas vacías */
-    $('#btn_nueva').prop('disabled', true).on('click', abrirNueva);
+    $('#btn_nueva').prop('disabled', true).on('click', function () { abrirNueva(); });
     $('#nv_usuario').on('input', mostrarUsuario);
     $('#btn_respaldo').on('click', respaldo);
     $('#nv_respaldos').on('click', '[data-quitar]', function () {
@@ -169,8 +170,13 @@ function cargar(listo) {
 
 /* ---------- Nueva solicitud ---------- */
 
-function abrirNueva() {
+/* Sin datos: registrar. Con el detalle de una solicitud: editarla en el mismo formulario */
+function abrirNueva(r) {
+    editando = r ? r.solicitud : null;
     $('#form_nueva')[0].reset();
+    $('#dlg_nueva_t').text(editando ? 'Editar ' + folio(editando.smer_id) : 'Nueva solicitud a Mercadeo');
+    $('#nv_enviar').text(editando ? 'Guardar cambios' : 'Registrar solicitud').prop('disabled', false);
+    $('#nv_tipos, #nv_usuario_caja').prop('hidden', !!editando);
     $('#nv_requerida, #nv_evento, #nv_devolver, #nv_hora_entrega, #nv_hora_evento').val('').trigger('cp-fecha');
 
     var $sede = $('#nv_sede').empty().append($('<option value="">').text('Elegir agencia…'));
@@ -195,9 +201,42 @@ function abrirNueva() {
     $('#btn_respaldo').prop('hidden', false);
 
     $('#nv_renglones').empty();
-    renglon();
-    cambiarTipo('actividad');
+    if (editando) { llenarEdicion(r); } else { renglon(); cambiarTipo('actividad'); }
+    $('#nv_carta_actual').prop('hidden', !(editando && editando.arch_id));
     Copeba.dialogo('dlg_nueva');
+}
+
+function llenarEdicion(r) {
+    var s = r.solicitud;
+    function poner(sel, v) { $(sel).val(v || ''); }
+    poner('#nv_sede', s.sede_id);
+    poner('#nv_solicitante', s.smer_solicitante);
+    poner('#nv_contacto', s.smer_contacto);
+    poner('#nv_telefono', s.smer_telefono);
+    poner('#nv_titulo', s.smer_titulo);
+    poner('#nv_lugar', s.smer_lugar);
+    poner('#nv_descrip', s.smer_descrip);
+    poner('#nv_observacion', s.smer_observacion);
+    poner('#nv_requerida', s.fech_requerida);
+    poner('#nv_hora_entrega', s.hora_entrega);
+    poner('#nv_devolver', s.fech_devolver);
+    poner('#nv_evento', s.fech_evento);
+    poner('#nv_hora_evento', s.hora_evento);
+    $('#nv_apoyos input').each(function () { this.checked = tieneApoyo(s, this.value); });
+    $.each(r.respaldos, function (_, c) {
+        var $f = respaldo();
+        $f.find('[name="respaldo_nombre"]').val(c.smco_nombre || '');
+        $f.find('[name="respaldo_telefono"]').val(c.smco_telefono || '');
+    });
+    $.each(r.equipo, function (_, x) {
+        var $f = renglon();
+        $f.find('select').val(String(x.art_id));
+        $f.find('[name="cantidad"]').val(x.cantidad);
+    });
+    if (!r.equipo.length) { renglon(); }
+    $('#nv_personas').val($.map(r.personas, function (p) { return String(p.usu_id); })).trigger('change');
+    cambiarTipo(s.smer_tipo);
+    $('#nv_requerida, #nv_devolver, #nv_hora_entrega, #nv_hora_evento, #nv_evento').trigger('cp-fecha');
 }
 
 function nombreDe(u) { return $.trim(u.usu_nom + ' ' + (u.usu_ape || '')); }
@@ -206,17 +245,20 @@ function nombreDe(u) { return $.trim(u.usu_nom + ' ' + (u.usu_ape || '')); }
 function mostrarUsuario() {
     var v = $.trim($('#nv_usuario').val()).toLowerCase();
     var u = cat.personas.filter(function (x) { return String(x.usu_usuario || '').toLowerCase() === v; })[0];
-    $('#nv_usuario_nom').text(!v ? 'Escribe tu usuario del sistema.' : u ? '✓ ' + nombreDe(u) : 'Ese usuario no existe todavía. Revisa que esté completo.');
+    $('#nv_usuario_nom').text(!v ? 'Escribe tu usuario del sistema.'
+        : u && cat.solicitan.indexOf(Number(u.usu_id)) === -1 ? nombreDe(u) + ' no tiene acceso a las solicitudes de Mercadeo.'
+        : u ? '✓ ' + nombreDe(u) : 'Ese usuario no existe todavía. Revisa que esté completo.');
 }
 
 /* Otro nombre u otro teléfono de la misma institución (hasta 5) */
 function respaldo() {
-    $('#nv_respaldos').append($('<div class="cp-renglon" style="grid-template-columns:1fr 1fr 32px">').append(
+    var $f = $('<div class="cp-renglon" style="grid-template-columns:1fr 1fr 32px">').append(
         $('<input type="text" class="cp-control" name="respaldo_nombre" maxlength="150" placeholder="Nombre de respaldo" aria-label="Nombre de respaldo">'),
         $('<input type="tel" class="cp-control" name="respaldo_telefono" maxlength="9" inputmode="numeric" placeholder="Teléfono, 8 dígitos" aria-label="Teléfono de respaldo">'),
-        $('<button type="button" class="cp-icono-btn" data-quitar aria-label="Quitar">').text('×')));
-    $('#nv_respaldos .cp-renglon:last input:first').trigger('focus');
+        $('<button type="button" class="cp-icono-btn" data-quitar aria-label="Quitar">').text('×')).appendTo('#nv_respaldos');
+    $f.find('input:first').trigger('focus');
     $('#btn_respaldo').prop('hidden', $('#nv_respaldos .cp-renglon').length >= 5);
+    return $f;
 }
 
 /* Texto de una etiqueta; si es obligatoria lleva el asterisco rojo */
@@ -255,10 +297,10 @@ function renglon() {
         if (!grupos[a.grupo]) { grupos[a.grupo] = $('<optgroup>').attr('label', a.grupo).appendTo($s); }
         grupos[a.grupo].append($('<option>').val(a.art_id).text(a.art_nom + ' · ' + a.disponible + ' disponible' + (Number(a.disponible) === 1 ? '' : 's')));
     });
-    $('#nv_renglones').append($('<div class="cp-renglon" style="grid-template-columns:1fr 90px 32px">').append(
+    return $('<div class="cp-renglon" style="grid-template-columns:1fr 90px 32px">').append(
         $s,
         $('<input type="number" class="cp-control" name="cantidad" min="1" step="1" value="1" aria-label="Cantidad">'),
-        $('<button type="button" class="cp-icono-btn" data-quitar aria-label="Quitar">').text('×')));
+        $('<button type="button" class="cp-icono-btn" data-quitar aria-label="Quitar">').text('×')).appendTo('#nv_renglones');
 }
 
 /* Arma los datos con lo que está a la vista según el tipo y lo marcado; las listas van como nombre[] */
@@ -281,18 +323,21 @@ function enviarNueva(e) {
     e.preventDefault();
     var fd = datosNueva();
     var $b = $('#nv_enviar').prop('disabled', true);
+    var id = editando ? editando.smer_id : null;
+    if (id) { fd.append('smer_id', id); }
     function mandar() {
-        $.ajax({ url: URL_MER + 'sol_crear', type: 'POST', data: fd, processData: false, contentType: false })
+        $.ajax({ url: URL_MER + (id ? 'sol_editar' : 'sol_crear'), type: 'POST', data: fd, processData: false, contentType: false })
             .done(function (r) {
                 r = Copeba.leer(r);
                 $b.prop('disabled', false);
                 if (r && r.status === 'duplicado') {
                     /* Ya hay otra abierta de la misma institución para esa fecha: se pregunta antes de registrar */
-                    Copeba.confirmar(r.message, function () { fd.append('confirmar', '1'); $b.prop('disabled', true); mandar(); });
+                    Copeba.confirmar(r.message, function () { swal.close(); fd.append('confirmar', '1'); $b.prop('disabled', true); mandar(); });
                     return;
                 }
                 if (!r || r.status !== 'ok') { Copeba.aviso((r && r.message) || 'No se pudo registrar la solicitud.'); return; }
                 Copeba.dialogo('dlg_nueva', false);
+                if (id) { Copeba.exito('Cambios guardados.'); recargarDetalle(id); return; }
                 Copeba.toast('Solicitud ' + folio(r.smer_id) + ' registrada. Te avisaremos cada vez que cambie.', { tipo: 'exito', titulo: 'Solicitud registrada' });
                 cargar();
             })
@@ -330,6 +375,7 @@ function pintarDetalle(r) {
     var s = r.solicitud;
     var act = esActividad(s);
     actual = s;
+    detalle = r;
     $('#det_titulo').text(folio(s.smer_id) + ' · ' + (act ? s.smer_solicitante : s.smer_titulo));
     $('#det_sub').empty().append(estado(s), ' ', $('<span class="cp-suave">').text(act ? s.smer_titulo : 'Trabajo interno'));
 
@@ -431,6 +477,7 @@ function pintarDetalle(r) {
     var $h = $('<ul class="cp-pasos-hist">');
     $.each(r.seguimiento, function (_, g) {
         var titulo = g.smseg_tipo === 'nota' ? 'Nota de ' + g.persona
+                   : g.smseg_tipo === 'edicion' ? 'Editada · ' + g.persona
                    : g.smseg_tipo === 'visto' || g.smseg_tipo === 'llamada' ? g.persona
                    : (ESTADOS[g.smseg_estado] || [g.smseg_estado])[0] + ' · ' + g.persona;
         $h.append($('<li>').toggleClass('mal', g.smseg_tipo === 'estado' && ['rechazada', 'cancelada'].indexOf(g.smseg_estado) !== -1).append(
@@ -455,6 +502,7 @@ function pintarDetalle(r) {
     }
     if (p.cancelar) { boton('Cancelar', 'cancelar', 'cp-btn-borde cp-btn-peligro'); }
     if (p.rechazar) { boton('Rechazar', 'rechazar', 'cp-btn-borde cp-btn-peligro'); }
+    if (p.editar) { boton('Editar', 'editar'); }
     if (p.llamada) { boton('El solicitante contestó la llamada', 'llamada', 'cp-btn-primario'); }
     if (p.reprogramar) { boton('Reprogramar', 'reprogramar'); }
     $.each(p.vistos, function (_, q) { boton('Visto bueno · ' + VISTOS[q], 'visto', 'cp-btn-primario', q); });
@@ -481,6 +529,12 @@ function accion(acc, quien) {
             Copeba.confirmar('¿Dar el visto bueno de ' + VISTOS[quien] + ' a ' + folio(id) + '?', function () {
                 enviar('sol_visto', { quien: quien }, 'Visto bueno registrado.');
             });
+            break;
+        case 'editar':
+            var abrir = function () { Copeba.dialogo('dlg_detalle', false); abrirNueva(detalle); };
+            if (cuantosVistos(actual)) {
+                Copeba.confirmar(folio(id) + ' ya tiene vistos buenos. Si guardas cambios, habrá que darlos otra vez. ¿Editar de todos modos?', function () { swal.close(); abrir(); });
+            } else { abrir(); }
             break;
         case 'llamada':
             Copeba.confirmar('¿Confirmas que el solicitante de ' + folio(id) + ' contestó y se le informó que su solicitud ' + (actual.smer_estado === 'rechazada' ? 'NO fue aceptada' : 'fue aceptada') + '?', function () {

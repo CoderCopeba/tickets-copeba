@@ -16,12 +16,12 @@
             array("dir" => "Compras",         "texto" => gestiona_compras() ? "Compras" : "Mis solicitudes", "icono" => "compras", "roles" => ROLES_VALIDOS),
             array("dir" => "Bodega",          "texto" => "Bodega",       "icono" => "bodega",   "permiso" => "maneja_bodega"),
         )),
-        /* Mercadeo: el equipo solo lo ve quien gestiona Mercadeo; Solicitudes, todos */
+        /* Mercadeo: el equipo solo lo ve quien gestiona Mercadeo; Solicitudes, además Atención al Asociado y quienes dan visto bueno */
         array("grupo" => "Mercadeo", "icono" => "megafono", "opciones" => array(
             array("dir" => "Bocinas",         "texto" => "Bocinas",      "icono" => "bocina",    "permiso" => "gestiona_mercadeo"),
             array("dir" => "Carrileras",      "texto" => "Carrileras",   "icono" => "carrilera", "permiso" => "gestiona_mercadeo"),
             array("dir" => "Toldos",          "texto" => "Toldos",       "icono" => "toldo",     "permiso" => "gestiona_mercadeo"),
-            array("dir" => "SolicitudesMercadeo", "texto" => "Solicitudes", "suelto" => "Solicitudes a Mercadeo", "icono" => "solicitud", "roles" => ROLES_VALIDOS),
+            array("dir" => "SolicitudesMercadeo", "texto" => "Solicitudes", "suelto" => "Solicitudes a Mercadeo", "icono" => "solicitud", "permiso" => "entra_mercadeo"),
         )),
         array("grupo" => "Control", "icono" => "reportes", "opciones" => array(
             array("dir" => "Reportes",        "texto" => "Reportes",     "icono" => "reportes", "reportes" => true),

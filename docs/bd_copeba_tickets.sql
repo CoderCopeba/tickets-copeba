@@ -1239,6 +1239,7 @@ CREATE TABLE IF NOT EXISTS `tm_solicitud_mercadeo` (
 CREATE TABLE IF NOT EXISTS `td_solicitud_mercadeo_persona` (
   `smer_id` int NOT NULL,
   `usu_id` int NOT NULL,
+  `est` int NOT NULL DEFAULT 1 COMMENT '0 = ya no va (la aplicación no borra filas)',
   PRIMARY KEY (`smer_id`, `usu_id`),
   KEY `ix_smpe_usuario` (`usu_id`),
   CONSTRAINT `fk_smpe_solicitud` FOREIGN KEY (`smer_id`) REFERENCES `tm_solicitud_mercadeo` (`smer_id`),
@@ -1250,7 +1251,7 @@ CREATE TABLE IF NOT EXISTS `td_solicitud_mercadeo_seguimiento` (
   `smseg_id` int NOT NULL AUTO_INCREMENT,
   `smer_id` int NOT NULL,
   `usu_id` int NOT NULL COMMENT 'Quién lo escribió',
-  `smseg_tipo` varchar(10) NOT NULL COMMENT 'estado | nota | visto | llamada',
+  `smseg_tipo` varchar(10) NOT NULL COMMENT 'estado | nota | visto | llamada | edicion',
   `smseg_estado` varchar(12) DEFAULT NULL COMMENT 'Estado al que pasó',
   `smseg_texto` varchar(1000) DEFAULT NULL,
   `fech_crea` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1266,6 +1267,7 @@ CREATE TABLE IF NOT EXISTS `td_solicitud_mercadeo_contacto` (
   `smer_id` int NOT NULL,
   `smco_nombre` varchar(150) DEFAULT NULL,
   `smco_telefono` varchar(30) DEFAULT NULL,
+  `est` int NOT NULL DEFAULT 1 COMMENT '0 = quitado al editar',
   PRIMARY KEY (`smco_id`),
   KEY `ix_smco_solicitud` (`smer_id`),
   CONSTRAINT `fk_smco_solicitud` FOREIGN KEY (`smer_id`) REFERENCES `tm_solicitud_mercadeo` (`smer_id`)
