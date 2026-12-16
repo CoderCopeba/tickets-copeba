@@ -2,10 +2,11 @@
     /* Mercadeo: equipo para eventos (bocinas, carrileras, toldos) y solicitudes.
        - El equipo lo manejan quienes tienen el permiso "Gestionar Mercadeo" (Mercadeo y Diseño).
        - Solicitudes de ACTIVIDAD (institución, persona o grupo de fuera): las registra Atención al Asociado
-         con la carta en PDF; necesitan el visto bueno del Jefe de Agencia, de Gerencia y de Mercadeo.
+         con la carta en PDF. Las aprueba quien corresponde a lo que piden (Mercadeo::APROBACION):
+         equipo o promotor, el encargado de Mercadeo; patrocinio, donación o presencia, Administración.
        - Solicitudes de TRABAJO (internas): las registra Atención al Asociado o Mercadeo, y Mercadeo las atiende.
        - Se editan mientras no estén confirmadas; las demás áreas no entran.
-       - Ven una solicitud: quien la registró, su agencia, su Jefe de Agencia, Gerencia y Mercadeo.
+       - Ven una solicitud: quien la registró, su agencia (y su Jefe de Agencia), Administración y Mercadeo.
        Cada operación vuelve a comprobar el permiso y el estado en el servidor. */
     require_once("../config/conexion.php");
     require_once("../models/Mercadeo.php");
@@ -106,13 +107,10 @@
         return $s["sede_id"] !== null && in_array((int)$s["sede_id"], $sedes, true);
     }
     function mer_puede_ver(Mercadeo $m, array $s){ return mer_ve_todas() || mer_de_la_agencia($m, $s); }
-    /* Vistos buenos que la persona puede dar en esta solicitud (agencia, gerencia, mercadeo) */
+    /* Vistos buenos que la persona puede dar en esta solicitud: solo los que le tocan según lo que piden */
     function mer_mis_vistos(Mercadeo $m, array $s){
-        $r = array();
-        if (es_admin() || ($s["sede_id"] !== null && in_array(usuario_actual_id(), $m->jefes_sede($s["sede_id"]), true))){ $r[] = "agencia"; }
-        if (tiene_permiso("mercadeo_gerencia")){ $r[] = "gerencia"; }
-        if (gestiona_mercadeo()){ $r[] = "mercadeo"; }
-        return $r;
+        $permiso = array("mercadeo" => "mercadeo_aprobar", "gerencia" => "mercadeo_gerencia");
+        return array_values(array_filter(Mercadeo::requeridos($s["smer_apoyos"]), function ($q) use ($permiso){ return tiene_permiso($permiso[$q]); }));
     }
     /* Solicitud que la persona puede ver; si no, 404 */
     function mer_solicitud(Mercadeo $m, $id){
@@ -134,7 +132,7 @@
             "vistos"      => $act && in_array($e, array("pendiente", "revision", "reprogramada"), true) ? $pendientes : array(),
             "rechazar"    => $act ? ($antes && $vistos) : ($mer && in_array($e, array("pendiente", "proceso"), true)),
             "cancelar"    => ($agencia || $mer) && ($act ? $antes : $e === "pendiente"),
-            "reprogramar" => $act && $antes && ($agencia || $mer || in_array("agencia", $vistos, true)),
+            "reprogramar" => $act && $antes && ($agencia || $mer || (bool)$vistos),
             "entregar"    => $act && $mer && in_array($e, array("confirmada", "reprogramada"), true) && Mercadeo::con_vistos($s),
             "recibir"     => $act && $mer && $e === "entregada" && $hay_equipo,
             "completar"   => $mer && ($act ? (($e === "entregada" && !$hay_equipo)
@@ -207,7 +205,7 @@
         $personas = array();
         $bod_id = null;
         if ($tipo === "actividad"){
-            /* Agencia: la de quien registra (decide qué Jefe de Agencia da el visto bueno); al editar no cambia */
+            /* Agencia: la de quien registra (su Jefe de Agencia la ve); al editar no cambia */
             $mis = $s !== null && $s["sede_id"] !== null ? array((int)$s["sede_id"]) : $mercadeo->sedes_de($solicita);
             if (!$mis){ mer_error("Tu cuenta no tiene agencia. Pide a Informática que la asigne en Usuarios."); }
             $d["sede_id"] = $mis[0];
@@ -465,6 +463,8 @@
                 "yo"        => $yo,
                 "hoy"       => date("Y-m-d"),
                 "apoyos"    => Mercadeo::APOYOS,
+                "vistos"    => Mercadeo::VISTOS,
+                "aprobacion" => Mercadeo::APROBACION,
                 "personas"  => (new Usuario())->directorio(),
                 "promotores" => $mercadeo->promotores(),
                 "articulos" => $b ? $mercadeo->articulos($b["bod_id"]) : array(),
@@ -501,7 +501,7 @@
             $id = $mercadeo->crear($d, $renglones, $personas, $bod_id);
             bitacora("mercadeo_solicitada", "solicitud_mercadeo", $id, mer_folio($id)." · ".$tipo." · ".($d["solicitante"] ? $d["solicitante"]." · " : "").$d["titulo"]);
             if ($tipo === "actividad"){
-                notificar(array_merge($mercadeo->jefes_sede($d["sede_id"]), $mercadeo->gerentes(), $mercadeo->gestores()), "mercadeo_solicitud",
+                notificar(array_merge($mercadeo->aprobadores($d["apoyos"]), $mercadeo->gestores()), "mercadeo_solicitud",
                           "Solicitud de actividad por confirmar · ".mer_folio($id), $d["solicitante"]." · ".$d["titulo"]." · ".mer_fmt($d["evento"]),
                           "../SolicitudesMercadeo/?id=".$id, $id);
             } else {
@@ -519,15 +519,15 @@
             $cambios = mer_cambios($mercadeo, $s, $d, $renglones, $personas);
             if (!$cambios){ mer_error("No cambiaste nada."); }
             $texto = implode("; ", $cambios);
-            if ($s["vb_agencia_usu"] || $s["vb_gerencia_usu"] || $s["vb_mercadeo_usu"]){ $texto = "Los vistos buenos se deben dar otra vez. ".$texto; }
+            if ($s["vb_gerencia_usu"] || $s["vb_mercadeo_usu"]){ $texto = "Los vistos buenos se deben dar otra vez. ".$texto; }
             if (!$mercadeo->editar($s, $d, $renglones, $personas, $bod_id, $yo, $texto)){ mer_error("La solicitud cambió mientras tanto y ya no se puede editar."); }
             bitacora("mercadeo_editada", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"])." · ".mb_substr($texto, 0, 200));
-            $avisar = $s["smer_tipo"] === "actividad" ? array_merge($mercadeo->jefes_sede($d["sede_id"]), $mercadeo->gerentes()) : array();
+            $avisar = $s["smer_tipo"] === "actividad" ? $mercadeo->aprobadores($d["apoyos"]) : array();
             mer_avisar(array_merge(mer_interesados($s), $avisar, $mercadeo->gestores()), $s, "Solicitud editada", $texto);
             mer_ok();
             break;
 
-        /* Visto bueno de Jefe de Agencia, Gerencia o Mercadeo */
+        /* Visto bueno del encargado de Mercadeo o de Administración, si le toca */
         case "sol_visto":
             $s = mer_solicitud($mercadeo, mer_entero("smer_id"));
             $quien = (string)($_POST["quien"] ?? "");
@@ -538,11 +538,11 @@
             $nuevo = $mercadeo->visto($s["smer_id"], $quien, $yo, $nota ?: null);
             if ($nuevo === null){ mer_error("Este visto bueno ya estaba dado o la solicitud ya no está por confirmar."); }
             bitacora("mercadeo_visto", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"])." · ".Mercadeo::VISTOS[$quien]);
-            /* Antes le faltaba este visto bueno: si ahora tiene los tres, este fue el último */
+            /* Antes le faltaba este visto bueno: si ahora tiene todos, este fue el último */
             $s2 = $mercadeo->solicitud($s["smer_id"]);
             if ($s2 && Mercadeo::con_vistos($s2)){
                 bitacora("mercadeo_confirmada", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"]));
-                mer_avisar(array_merge(mer_interesados($s), $mercadeo->gestores()), $s, "Solicitud confirmada", "Tiene los tres vistos buenos.");
+                mer_avisar(array_merge(mer_interesados($s), $mercadeo->gestores()), $s, "Solicitud confirmada", "Tiene todos los vistos buenos.");
             } else {
                 mer_avisar(array((int)$s["usu_id"]), $s, "Visto bueno de ".Mercadeo::VISTOS[$quien], $nota ?: null);
             }
@@ -571,7 +571,7 @@
         case "sol_entregar":
             mer_gestor();
             $s = mer_solicitud($mercadeo, mer_entero("smer_id"));
-            if ($s["smer_tipo"] !== "actividad" || !Mercadeo::con_vistos($s)){ mer_error("La solicitud aún no tiene los tres vistos buenos."); }
+            if ($s["smer_tipo"] !== "actividad" || !Mercadeo::con_vistos($s)){ mer_error("A la solicitud aún le faltan vistos buenos."); }
             $obs = mer_texto("obs", 1000) ?: null;
             /* Primero se marca (evita entregar dos veces); si no alcanza el equipo, vuelve a su estado */
             $antes = $s["smer_estado"];

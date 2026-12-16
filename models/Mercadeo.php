@@ -6,8 +6,8 @@
    - Solicitudes:
      - actividad: la pide una institución, persona o grupo de fuera; la registra la agencia
        con la carta en PDF. Crea su evento (tm_evento) y reserva el equipo en td_evento_recurso
-       (tablas de 2026-12-11_mercadeo_eventos.sql). Necesita tres vistos buenos:
-       Jefe de Agencia, Gerencia y Mercadeo.
+       (tablas de 2026-12-11_mercadeo_eventos.sql). Quién la aprueba depende de lo que piden (APROBACION):
+       equipo o promotor, el encargado de Mercadeo; patrocinio, donación o presencia, Administración.
      - trabajo: pedido interno a Mercadeo (diseño, publicidad).
    Migración: instalar/migraciones/2026-12-11_mercadeo.sql */
 require_once(__DIR__."/Bodega.php");
@@ -27,15 +27,16 @@ class Mercadeo extends Conectar {
     /* Apoyos que puede pedir una actividad */
     const APOYOS = array("prestacion" => "Prestación de equipo", "patrocinio" => "Patrocinio", "donacion" => "Donación",
                          "promotor" => "Promotor", "presencia" => "Presencia");
-    /* Vistos buenos que necesita una actividad => columna */
-    const VISTOS = array("agencia" => "Jefe de Agencia", "gerencia" => "Gerencia", "mercadeo" => "Mercadeo");
+    /* Vistos buenos => quién los da (columnas vb_<clave>_usu). vb_agencia queda en la tabla: ya no se pide. */
+    const VISTOS = array("mercadeo" => "Encargado de Mercadeo", "gerencia" => "Administración");
+    /* Qué apoyos aprueba cada uno: una actividad necesita el visto bueno de cada uno al que le toque algo */
+    const APROBACION = array("mercadeo" => array("prestacion", "promotor"), "gerencia" => array("patrocinio", "donacion", "presencia"));
     /* Estados en los que una solicitud sigue abierta */
     const ABIERTAS = array("pendiente", "revision", "confirmada", "reprogramada", "entregada", "proceso");
     /* Antes de entregar: se puede dar visto bueno, reprogramar, rechazar o cancelar */
     const ANTES_DE_ENTREGAR = array("pendiente", "revision", "confirmada", "reprogramada");
     /* Se puede editar mientras no esté confirmada */
     const EDITABLES = array("pendiente", "revision");
-    const AREA_JEFATURA = "Jefatura de Agencia";
 
     private function todos($sql, array $p = array()){
         $s = $this->Conexion()->prepare($sql);
@@ -132,17 +133,21 @@ class Mercadeo extends Conectar {
             array(AREA_GERENCIA)));
     }
 
-    /* Jefe de Agencia de una sede: Responsable/Suplente de Jefatura de Agencia en esa sede (salvo que se les quite)
-       y cualquiera de esa sede con el permiso "mercadeo_agencia" (p. ej. quien cubre al jefe) */
-    public function jefes_sede($sede_id){
+    /* Encargado de Mercadeo: Responsable o Suplente de Mercadeo (salvo que se le quite) y quien tenga el permiso dado */
+    public function encargados(){
         return self::ids($this->todos("
-            SELECT DISTINCT au.usu_id FROM td_area_usuario au
-            INNER JOIN tm_area a ON a.area_id = au.area_id
-            INNER JOIN tm_usuario u ON u.usu_id = au.usu_id AND u.est = 1
-            LEFT JOIN td_permiso_usuario pu ON pu.usu_id = au.usu_id AND pu.perm_clave = 'mercadeo_agencia'
-            WHERE au.sede_id = ? AND au.est = 1
-              AND ((a.area_nom = ? AND au.fun_id IN (1, 2) AND (pu.perm_valor IS NULL OR pu.perm_valor = 1)) OR pu.perm_valor = 1)",
-            array((int)$sede_id, self::AREA_JEFATURA)));
+            SELECT u.usu_id FROM tm_usuario u
+            WHERE u.est = 1 AND (
+                  (".SQL_ES_ENCARGADO_MERCADEO."
+                   AND NOT EXISTS(SELECT 1 FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id AND pu.perm_clave = 'mercadeo_aprobar' AND pu.perm_valor = 0))
+               OR EXISTS(SELECT 1 FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id AND pu.perm_clave = 'mercadeo_aprobar' AND pu.perm_valor = 1))"));
+    }
+
+    /* Quienes deben aprobar una actividad con esos apoyos ("prestacion,donacion") */
+    public function aprobadores($apoyos){
+        $r = array();
+        foreach (self::requeridos($apoyos) as $q){ $r = array_merge($r, $q === "mercadeo" ? $this->encargados() : $this->gerentes()); }
+        return array_values(array_unique($r));
     }
 
     /* Sedes de una persona: primero la de su cuenta, después las de sus áreas */
@@ -427,27 +432,28 @@ class Mercadeo extends Conectar {
         return $n > 0;
     }
 
-    /* Visto bueno de "agencia", "gerencia" o "mercadeo". Con los tres, la actividad queda confirmada
-       (o sigue reprogramada); con el primero pasa de pendiente a revisión.
-       Devuelve el estado nuevo, o null si ya lo había dado o ya no se puede. */
+    /* Visto bueno de "mercadeo" o "gerencia". Con todos los que le tocan (requeridos), la actividad queda
+       confirmada (o sigue reprogramada); con el primero pasa de pendiente a revisión.
+       Devuelve el estado nuevo, o null si ya lo había dado, no le toca o ya no se puede. */
     public function visto($smer_id, $quien, $usu_id, $nota = null){
-        if (!isset(self::VISTOS[$quien])){ return null; }
-        $otros = array_values(array_diff(array_keys(self::VISTOS), array($quien)));
-        /* smer_estado va primero: se calcula con los valores de antes del cambio */
+        $s = $this->solicitud($smer_id);
+        if ($s === null || !in_array($quien, self::requeridos($s["smer_apoyos"]), true)){ return null; }
         $n = $this->ejecutar("
-            UPDATE tm_solicitud_mercadeo SET
-                smer_estado = CASE WHEN vb_".$otros[0]."_usu IS NOT NULL AND vb_".$otros[1]."_usu IS NOT NULL
-                                   THEN IF(smer_estado = 'reprogramada', 'reprogramada', 'confirmada')
-                                   WHEN smer_estado = 'pendiente' THEN 'revision' ELSE smer_estado END,
-                vb_".$quien."_usu = ?, vb_".$quien."_fech = NOW(), fech_modi = NOW()
+            UPDATE tm_solicitud_mercadeo SET vb_".$quien."_usu = ?, vb_".$quien."_fech = NOW(), fech_modi = NOW()
             WHERE smer_id = ? AND est = 1 AND smer_tipo = 'actividad' AND vb_".$quien."_usu IS NULL
               AND smer_estado IN ('pendiente', 'revision', 'reprogramada')", array((int)$usu_id, (int)$smer_id));
         if ($n === 0){ return null; }
-        $s = $this->fila("SELECT smer_estado FROM tm_solicitud_mercadeo WHERE smer_id = ?", array((int)$smer_id));
-        $texto = "Visto bueno de ".self::VISTOS[$quien].($nota ? ": ".$nota : "");
-        $this->anotar($smer_id, $usu_id, "visto", $s["smer_estado"], $texto);
-        if ($s["smer_estado"] === "confirmada"){ $this->sincronizar_evento($smer_id); }
-        return $s["smer_estado"];
+        /* Se lee de nuevo: si otro aprobó al mismo tiempo, el último en leer ve los dos y la confirma */
+        $s = $this->solicitud($smer_id);
+        if (self::con_vistos($s)){
+            $this->ejecutar("UPDATE tm_solicitud_mercadeo SET smer_estado = 'confirmada' WHERE smer_id = ? AND smer_estado IN ('pendiente', 'revision')", array((int)$smer_id));
+        } else {
+            $this->ejecutar("UPDATE tm_solicitud_mercadeo SET smer_estado = 'revision' WHERE smer_id = ? AND smer_estado = 'pendiente'", array((int)$smer_id));
+        }
+        $estado = $this->fila("SELECT smer_estado FROM tm_solicitud_mercadeo WHERE smer_id = ?", array((int)$smer_id))["smer_estado"];
+        $this->anotar($smer_id, $usu_id, "visto", $estado, "Visto bueno de ".self::VISTOS[$quien].($nota ? ": ".$nota : ""));
+        if ($estado === "confirmada"){ $this->sincronizar_evento($smer_id); }
+        return $estado;
     }
 
     /* Nota de seguimiento (de la agencia, Mercadeo o quien confirma) */
@@ -473,9 +479,17 @@ class Mercadeo extends Conectar {
                   (int)$smer_id, $resultado)) > 0;
     }
 
-    /* ¿Tiene los tres vistos buenos? */
+    /* Vistos buenos que necesita según lo que piden ("prestacion,donacion" -> mercadeo y gerencia) */
+    public static function requeridos($apoyos){
+        $lista = array_filter(explode(",", (string)$apoyos));
+        return array_keys(array_filter(self::APROBACION, function ($suyos) use ($lista){ return (bool)array_intersect($suyos, $lista); }));
+    }
+
+    /* ¿Tiene todos los vistos buenos que le tocan? */
     public static function con_vistos(array $s){
-        foreach (array_keys(self::VISTOS) as $q){ if (empty($s["vb_".$q."_usu"])){ return false; } }
+        $req = self::requeridos($s["smer_apoyos"]);
+        if (!$req){ return false; }
+        foreach ($req as $q){ if (empty($s["vb_".$q."_usu"])){ return false; } }
         return true;
     }
 
