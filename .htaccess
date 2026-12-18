@@ -9,8 +9,14 @@
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^docs(?:/|$) - [F,L]
-    RewriteRule ^instalar(?:/|$) - [F,L]
+    RewriteRule ^docs(?:/|$) - [F,L,NC]
+    RewriteRule ^instalar(?:/|$) - [F,L,NC]
+    # Código interno: solo lo usa PHP, nunca se abre desde el navegador
+    RewriteRule ^(?:config|models|vendor|tools)(?:/|$) - [F,L,NC]
+    # Carpetas y archivos ocultos (.git, .vscode, .env...); .well-known queda libre para el certificado HTTPS
+    RewriteRule (?:^|/)\.(?!well-known(?:/|$)) - [F,L]
+    # Archivos del proyecto que no son parte del sitio
+    RewriteRule ^(?:[^/]+\.md|composer\.(?:json|lock)|Dockerfile)$ - [F,L,NC]
     # Direcciones que no existen: página 404 con el diseño del sistema
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d

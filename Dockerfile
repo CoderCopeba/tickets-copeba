@@ -18,6 +18,13 @@ RUN a2enmod rewrite headers deflate \
  && sed -ri 's!<VirtualHost \*:80>!<VirtualHost *:${PORT}>!' /etc/apache2/sites-available/000-default.conf \
  && echo 'SetEnvIf X-Forwarded-Proto "https" HTTPS=on' > /etc/apache2/conf-enabled/proxy-https.conf \
  && echo 'ServerName localhost' >> /etc/apache2/apache2.conf
+# IP real del visitante: Render pasa por Cloudflare, que la manda en CF-Connecting-IP. Sin esto todos
+# tendrían la IP del intermediario y 20 logins fallidos bloquearían a todo el mundo (config/seguridad.php).
+# Solo se acepta si la petición llega desde una red privada (el intermediario), no directo de internet.
+RUN a2enmod remoteip \
+ && { echo 'RemoteIPHeader CF-Connecting-IP'; \
+      echo 'RemoteIPInternalProxy 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8'; \
+    } > /etc/apache2/conf-enabled/ip-real.conf
 ENV PORT=80
 RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
  && printf 'upload_max_filesize=20M\npost_max_size=25M\nexpose_php=Off\nopcache.enable=1\n' > "$PHP_INI_DIR/conf.d/copeba.ini"
