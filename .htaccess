@@ -11,6 +11,10 @@
     RewriteEngine On
     RewriteRule ^docs(?:/|$) - [F,L]
     RewriteRule ^instalar(?:/|$) - [F,L]
+    # Direcciones que no existen: página 404 con el diseño del sistema
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ error404.php [L]
 </IfModule>
 
 <Files ".htaccess">
