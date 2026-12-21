@@ -1,7 +1,8 @@
 <?php
     /* Solicitudes a Mercadeo.
        - Actividad: lo que pide una institución, persona o grupo de fuera. La registra Atención al
-         Asociado con la carta en PDF; la confirman Jefe de Agencia, Gerencia y Mercadeo.
+         Asociado con la carta en PDF; la aprueba el encargado de Mercadeo (en patrocinio, donación
+         y presencia anota con permiso de quién) o, en eso, también Administración.
        - Trabajo: pedido interno a Mercadeo (diseño, publicidad).
        Quien registra ve las suyas y las de su agencia; Mercadeo y Gerencia ven todas. */
     require_once("../../config/conexion.php");
@@ -32,7 +33,7 @@
                 </div>
             </header>
 
-            <p class="cp-ayuda-caja">Registra aquí lo que una <b>institución, persona o grupo</b> pide a la cooperativa para una actividad (prestación de equipo, patrocinio, donación, promotor o presencia), con su carta en PDF. La confirman el <b>Jefe de Agencia</b>, <b>Gerencia</b> y <b>Mercadeo</b>. También puedes pedir a Mercadeo un <b>trabajo</b> interno (diseño o publicidad).</p>
+            <p class="cp-ayuda-caja">Registra aquí lo que una <b>institución, persona o grupo</b> pide a la cooperativa para una actividad (prestación de equipo, patrocinio, donación, promotor o presencia), con su carta en PDF. La aprueba el <b>encargado de Mercadeo</b>. Si piden patrocinio, donación o presencia, anota con permiso de quién (o lo aprueba <b>Administración</b>). También puedes pedir a Mercadeo un <b>trabajo</b> interno (diseño o publicidad).</p>
 
             <div id="lista"></div>
         </div>
@@ -89,6 +90,12 @@
                         <button type="button" class="cp-btn cp-btn-borde cp-btn-chico" id="btn_renglon"><?php echo icono("mas", 14, 2); ?> Agregar otro equipo</button>
                         <p class="cp-ayuda-caja aviso" id="nv_sin_equipo" hidden>Mercadeo aún no tiene equipo registrado para prestar.</p>
                     </div>
+                </div>
+
+                <div class="cp-campo" data-para="donacion">
+                    <label for="nv_monto">Monto de la donación en quetzales (opcional)</label>
+                    <span class="cp-moneda"><input type="text" class="cp-control" id="nv_monto" name="monto" maxlength="15" inputmode="decimal" autocomplete="off" placeholder="1,500.00" aria-describedby="nv_monto_ayuda"></span>
+                    <small class="cp-suave cp-bloque" id="nv_monto_ayuda">Si piden cosas y no dinero, déjalo vacío y explícalo en la descripción.</small>
                 </div>
 
                 <div class="cp-campo" data-para="promotor">

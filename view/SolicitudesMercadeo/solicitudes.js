@@ -15,7 +15,8 @@ var ESTADOS = {
     completada: ['Completada', 'abierto'], rechazada: ['Rechazada', 'cerrado'], cancelada: ['Cancelada', 'neutro']
 };
 var ABIERTAS = ['pendiente', 'revision', 'confirmada', 'reprogramada', 'entregada', 'proceso'];
-var VISTOS = { agencia: 'Jefe de Agencia', gerencia: 'Gerencia', mercadeo: 'Mercadeo' };
+/* Quién da cada visto bueno y qué apoyos aprueba (llegan del servidor en sol_inicio) */
+var VISTOS = {}, APROBACION = {};
 
 function folio(id) { return 'SM-' + String(id).padStart(4, '0'); }
 function estadoTexto(s) { return (ESTADOS[s.smer_estado] || [s.smer_estado])[0]; }
@@ -26,14 +27,22 @@ function estado(s) {
 }
 function esActividad(s) { return s.smer_tipo === 'actividad'; }
 function apoyosTexto(s) {
-    return String(s.smer_apoyos || '').split(',').filter(Boolean).map(function (a) { return cat.apoyos[a] || a; }).join(', ');
+    return String(s.smer_apoyos || '').split(',').filter(Boolean).map(function (a) {
+        return (cat.apoyos[a] || a) + (a === 'donacion' && s.smer_monto ? ' (' + quetzales(s.smer_monto) + ')' : '');
+    }).join(', ');
 }
+function quetzales(n) { return 'Q' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function tieneApoyo(s, a) { return String(s.smer_apoyos || '').split(',').indexOf(a) !== -1; }
-function cuantosVistos(s) { return ['agencia', 'gerencia', 'mercadeo'].filter(function (q) { return s['vb_' + q + '_usu']; }).length; }
+/* Vistos buenos que necesita según lo que piden (equipo o promotor: Mercadeo; lo demás: Administración) */
+function requeridos(s) {
+    var piden = String(s.smer_apoyos || '').split(',');
+    return Object.keys(APROBACION).filter(function (q) { return APROBACION[q].some(function (a) { return piden.indexOf(a) !== -1; }); });
+}
+function cuantosVistos(s) { return requeridos(s).filter(function (q) { return s['vb_' + q + '_usu']; }).length; }
 function fechaHora(f, h) { return f ? Copeba.fecha(f) + (h ? ' ' + h : '') : ''; }
 
 $(function () {
-    var porConfirmar = function (s) { return esActividad(s) && ['pendiente', 'revision', 'reprogramada'].indexOf(s.smer_estado) !== -1 && cuantosVistos(s) < 3; };
+    var porConfirmar = function (s) { return esActividad(s) && ['pendiente', 'revision', 'reprogramada'].indexOf(s.smer_estado) !== -1 && cuantosVistos(s) < requeridos(s).length; };
     var pestanas = TODAS ? [
         { texto: 'Por confirmar', filtro: porConfirmar },
         { texto: 'Confirmadas', filtro: function (s) { return ['confirmada', 'reprogramada'].indexOf(s.smer_estado) !== -1 && !porConfirmar(s); } },
@@ -63,8 +72,8 @@ $(function () {
         } },
         { titulo: 'Vistos', orden: cuantosVistos, render: function (s) {
             if (!esActividad(s)) { return $('<span class="cp-suave">').text('—'); }
-            return $('<span class="cp-mono">').text(cuantosVistos(s) + ' / 3')
-                .attr('title', $.map(VISTOS, function (t, q) { return t + ': ' + (s['vb_' + q + '_usu'] ? 'sí' : 'pendiente'); }).join(' · '));
+            return $('<span class="cp-mono">').text(cuantosVistos(s) + ' / ' + requeridos(s).length)
+                .attr('title', $.map(requeridos(s), function (q) { return VISTOS[q] + ': ' + (s['vb_' + q + '_usu'] ? 'sí' : 'pendiente'); }).join(' · '));
         } },
         { titulo: 'Estado', orden: function (s) { return s.smer_estado; }, render: estado },
         { titulo: '', clase: 'cp-der', render: function (s) { return $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico">').attr('data-ver', s.smer_id).text('Ver'); } }
@@ -94,6 +103,7 @@ $(function () {
             { titulo: 'Solicitantes de respaldo', valor: function (s) { return s.respaldos || ''; } },
             { titulo: 'Nombre o tipo de actividad', valor: function (s) { return s.smer_titulo; } },
             { titulo: 'Qué piden', valor: apoyosTexto },
+            { titulo: 'Monto de la donación (Q)', valor: function (s) { return s.smer_monto || ''; } },
             { titulo: 'Fecha requerida', valor: function (s) { return s.fech_requerida || ''; } },
             { titulo: 'Hora de entrega', valor: function (s) { return s.hora_entrega || ''; } },
             { titulo: 'Fecha de la actividad', valor: function (s) { return s.fech_evento || ''; } },
@@ -107,9 +117,8 @@ $(function () {
             { titulo: 'Observación', valor: function (s) { return s.smer_observacion || ''; } },
             { titulo: 'Estado', valor: estadoTexto },
             { titulo: 'Observación del estado', valor: function (s) { return s.smer_estado_obs || ''; } },
-            { titulo: 'Visto Jefe de Agencia', valor: function (s) { return $.trim(s.vb_agencia || ''); } },
-            { titulo: 'Visto Gerencia', valor: function (s) { return $.trim(s.vb_gerencia || ''); } },
-            { titulo: 'Visto Mercadeo', valor: function (s) { return $.trim(s.vb_mercadeo || ''); } },
+            { titulo: 'Visto encargado de Mercadeo', valor: function (s) { return $.trim(s.vb_mercadeo || ''); } },
+            { titulo: 'Visto Administración', valor: function (s) { return $.trim(s.vb_gerencia || ''); } },
             { titulo: 'Usuario que hizo la solicitud', valor: function (s) { return s.registro_usuario + ' · ' + s.registro; } }
         ] }
     });
@@ -124,6 +133,8 @@ $(function () {
     });
     $('#nv_tipos').on('click', 'button', function () { cambiarTipo($(this).data('tipo')); });
     $('#nv_apoyos').on('change', 'input', mostrarSecciones);
+    /* La Q ya está fija en el campo: si la escriben, se quita */
+    $('#nv_monto').on('input', function () { if (/q/i.test(this.value)) { this.value = this.value.replace(/q/gi, ''); } });
     $('#btn_renglon').on('click', function () { renglon(); });
     $('#nv_renglones').on('click', '[data-quitar]', function () {
         if ($('#nv_renglones .cp-renglon').length > 1) { $(this).closest('.cp-renglon').remove(); }
@@ -159,6 +170,7 @@ function cargar(listo) {
         r = Copeba.leer(r);
         if (!r || !r.lista) { Copeba.error((r && r.message) || 'No se pudieron cargar las solicitudes.'); return; }
         cat = r;
+        VISTOS = r.vistos; APROBACION = r.aprobacion;
         lista.datos(r.lista);
         $('#btn_nueva').prop('disabled', false);
         if (listo) { listo(); }
@@ -227,6 +239,7 @@ function llenarEdicion(r) {
     poner('#nv_lugar', s.smer_lugar);
     poner('#nv_descrip', s.smer_descrip);
     poner('#nv_observacion', s.smer_observacion);
+    poner('#nv_monto', s.smer_monto);
     poner('#nv_requerida', s.fech_requerida);
     poner('#nv_hora_entrega', s.hora_entrega);
     poner('#nv_devolver', s.fech_devolver);
@@ -287,6 +300,7 @@ function mostrarSecciones() {
     var marcado = function (a) { return act && $('#nv_apoyos input[value="' + a + '"]').prop('checked'); };
     $('#form_nueva [data-para="actividad"]').prop('hidden', !act);
     $('#form_nueva [data-para="prestacion"]').prop('hidden', !marcado('prestacion'));
+    $('#form_nueva [data-para="donacion"]').prop('hidden', !marcado('donacion'));
     $('#form_nueva [data-para="promotor"]').prop('hidden', !marcado('promotor'));
     $('#form_nueva [data-para="presencia"]').prop('hidden', !marcado('presencia'));
     etiqueta('#nv_hora_entrega_lbl', 'Hora de entrega', marcado('prestacion'));
@@ -419,14 +433,20 @@ function pintarDetalle(r) {
 
     /* Vistos buenos */
     if (act) {
-        $c.append(subtitulo('Confirmación (' + cuantosVistos(s) + ' de 3)'));
+        $c.append(subtitulo('Confirmación (' + cuantosVistos(s) + ' de ' + requeridos(s).length + ')'));
         var $v = $('<dl class="cp-sol-datos">');
-        $.each(VISTOS, function (q, t) {
+        $.each(requeridos(s), function (_, q) {
+            var t = VISTOS[q] + ' · ' + APROBACION[q].filter(function (a) { return tieneApoyo(s, a); }).map(function (a) { return cat.apoyos[a] || a; }).join(', ');
             var dado = s['vb_' + q + '_usu'];
-            $v.append($('<dt>').text(t), $('<dd>').append(dado
+            var $dd = $('<dd>').append(dado
                 ? $('<span>').append($('<span class="cp-estado abierto">').text('Visto bueno'), ' ',
                                      $('<small class="cp-suave">').text($.trim(s['vb_' + q]) + ' · ' + Copeba.fecha(s['vb_' + q + '_fech'])))
-                : $('<span class="cp-estado pendiente">').text('Pendiente')));
+                : $('<span class="cp-estado pendiente">').text('Pendiente'));
+            /* Si lo dio el encargado de Mercadeo en nombre de Administración: con permiso de quién */
+            var pre = 'Visto bueno de ' + VISTOS[q] + ': Con permiso de ';
+            var g = dado && r.seguimiento.filter(function (x) { return x.smseg_tipo === 'visto' && (x.smseg_texto || '').indexOf(pre) === 0; }).pop();
+            if (g) { $dd.append($('<div class="cp-suave">').text('Con permiso de ' + g.smseg_texto.substring(pre.length))); }
+            $v.append($('<dt>').text(t), $dd);
         });
         $c.append($v);
     }
@@ -531,6 +551,13 @@ function accion(acc, quien) {
     }
     switch (acc) {
         case 'visto':
+            if (quien === 'gerencia' && detalle.puede.autoriza) {
+                Copeba.pedirTexto('Visto bueno a ' + folio(id) + '. ¿Con permiso de qué usuario?',
+                    'Ej. Lic. Juan Pérez, Gerente General', function (t) {
+                        enviar('sol_visto', { quien: quien, autoriza: t }, 'Visto bueno registrado.');
+                    });
+                break;
+            }
             Copeba.confirmar('¿Dar el visto bueno de ' + VISTOS[quien] + ' a ' + folio(id) + '?', function () {
                 enviar('sol_visto', { quien: quien }, 'Visto bueno registrado.');
             });

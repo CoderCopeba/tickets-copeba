@@ -21,8 +21,9 @@ const PERMISOS = array(
     "bodega_todas"        => array("Bodega", "Manejar todas las bodegas", "Sin esto, maneja solo las de su área en su sede.", ""),
     "mercadeo_gestionar"  => array("Mercadeo", "Gestionar Mercadeo", "Maneja bocinas, carrileras y toldos y atiende las solicitudes a Mercadeo.", "Mercadeo y sus subáreas (Diseño), menos Pasantes"),
     "mercadeo_solicitar"  => array("Mercadeo", "Registrar solicitudes a Mercadeo", "Registra solicitudes y edita las de su agencia mientras no estén confirmadas.", "Atención al Asociado y Mercadeo, menos Pasantes"),
-    "mercadeo_agencia"    => array("Mercadeo", "Confirmar solicitudes de su agencia", "Visto bueno del Jefe de Agencia a las solicitudes de actividades de su sede.", "Responsable o Suplente de Jefatura de Agencia"),
-    "mercadeo_gerencia"   => array("Mercadeo", "Confirmar solicitudes (Gerencia)", "Visto bueno de Gerencia a las solicitudes de actividades de todas las agencias.", "Responsable de Gerencia y Administración"),
+    "mercadeo_aprobar"    => array("Mercadeo", "Aprobar solicitudes a Mercadeo", "Visto bueno del encargado de Mercadeo a todas las solicitudes. En patrocinio, donación y presencia indica con permiso de quién.", "Responsable o Suplente de Mercadeo"),
+    "mercadeo_gerencia"   => array("Mercadeo", "Aprobar patrocinio, donación y presencia", "Visto bueno de Administración a las solicitudes que piden patrocinio, donación o presencia. Ve las de todas las agencias.", "Responsable de Gerencia y Administración"),
+    "mercadeo_agencia"    => array("Mercadeo", "Ver solicitudes de su agencia", "El Jefe de Agencia ve las solicitudes a Mercadeo de su sede (no las aprueba).", "Responsable o Suplente de Jefatura de Agencia"),
     "bitacora_ver"        => array("Informática", "Ver la bitácora", "Accesos, contraseñas, permisos, bodega y compras.", "Áreas que atienden tickets (Informática)"),
 );
 
@@ -35,6 +36,10 @@ const SQL_ES_MERCADEO = "EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_a
               LEFT JOIN tm_area ap ON ap.area_id = a.area_padre_id
               WHERE au.usu_id = u.usu_id AND au.est = 1 AND a.est = 1 AND au.fun_id IN (1, 2, 3)
                 AND (a.area_nom = '".AREA_MERCADEO."' OR ap.area_nom = '".AREA_MERCADEO."'))";
+
+/* "La persona u es Responsable o Suplente de Mercadeo" (el encargado; no Diseño): aprueba equipo y promotores */
+const SQL_ES_ENCARGADO_MERCADEO = "EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
+              WHERE au.usu_id = u.usu_id AND au.est = 1 AND a.est = 1 AND au.fun_id IN (1, 2) AND a.area_nom = '".AREA_MERCADEO."')";
 
 /* "La persona u es de Atención al Asociado", sin Pasantes: registra las solicitudes a Mercadeo */
 const AREA_ATENCION = "Atención al Asociado";
@@ -57,6 +62,7 @@ const SQL_PERMISOS_CUENTA = "
        EXISTS(SELECT 1 FROM td_documento_acceso da WHERE da.usu_id = u.usu_id AND da.est = 1) AS docs_compartidos,
        ".SQL_ES_MERCADEO." AS mercadeo,
        ".SQL_ES_ATENCION." AS atencion,
+       ".SQL_ES_ENCARGADO_MERCADEO." AS encargado_mercadeo,
        (SELECT GROUP_CONCAT(CONCAT(pu.perm_clave, ':', pu.perm_valor)) FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id) AS ajustes";
 
 /* Pasos de compra (Compra::PASOS) => permiso que los hace */
@@ -78,6 +84,7 @@ function permisos_base(array $c){
         "bitacora_ver"         => !empty($c["atiende"]),
         "mercadeo_gestionar"   => !empty($c["mercadeo"]),
         "mercadeo_solicitar"   => !empty($c["atencion"]) || !empty($c["mercadeo"]),
+        "mercadeo_aprobar"     => !empty($c["encargado_mercadeo"]),
         "mercadeo_agencia"     => !empty($c["jefe_sede"]),
         "mercadeo_gerencia"    => !empty($c["responsable_reportes"]),
     );
@@ -113,9 +120,9 @@ function gestiona_compras(){
 /* Para el menú (call_user_func necesita una función sin argumentos) */
 function puede_ver_bitacora(){ return tiene_permiso("bitacora_ver"); }
 function gestiona_mercadeo(){ return tiene_permiso("mercadeo_gestionar"); }
-/* ¿Entra a Solicitudes a Mercadeo? Quien registra (Atención al Asociado), Mercadeo y quienes dan visto bueno */
+/* ¿Entra a Solicitudes a Mercadeo? Quien registra (Atención al Asociado), Mercadeo, quienes aprueban y el Jefe de Agencia */
 function entra_mercadeo(){
-    foreach (array("mercadeo_solicitar", "mercadeo_gestionar", "mercadeo_agencia", "mercadeo_gerencia") as $p){
+    foreach (array("mercadeo_solicitar", "mercadeo_gestionar", "mercadeo_aprobar", "mercadeo_agencia", "mercadeo_gerencia") as $p){
         if (tiene_permiso($p)){ return true; }
     }
     return false;

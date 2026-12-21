@@ -2,10 +2,11 @@
     /* Mercadeo: equipo para eventos (bocinas, carrileras, toldos) y solicitudes.
        - El equipo lo manejan quienes tienen el permiso "Gestionar Mercadeo" (Mercadeo y Diseño).
        - Solicitudes de ACTIVIDAD (institución, persona o grupo de fuera): las registra Atención al Asociado
-         con la carta en PDF; necesitan el visto bueno del Jefe de Agencia, de Gerencia y de Mercadeo.
+         con la carta en PDF. Las aprueba quien corresponde a lo que piden (Mercadeo::APROBACION):
+         equipo o promotor, el encargado de Mercadeo; patrocinio, donación o presencia, Administración.
        - Solicitudes de TRABAJO (internas): las registra Atención al Asociado o Mercadeo, y Mercadeo las atiende.
        - Se editan mientras no estén confirmadas; las demás áreas no entran.
-       - Ven una solicitud: quien la registró, su agencia, su Jefe de Agencia, Gerencia y Mercadeo.
+       - Ven una solicitud: quien la registró, su agencia (y su Jefe de Agencia), Administración y Mercadeo.
        Cada operación vuelve a comprobar el permiso y el estado en el servidor. */
     require_once("../config/conexion.php");
     require_once("../models/Mercadeo.php");
@@ -49,6 +50,15 @@
         $v = (string)($_POST[$campo] ?? "");
         if ($v === ""){ return null; }
         if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v)){ mer_error("La hora no es válida."); }
+        return $v;
+    }
+    /* "Q1,500.50" -> 1500.5; vacío -> null */
+    function mer_dinero($campo, $nombre){
+        $v = str_replace(array("Q", "q", " "), "", mer_texto($campo, 30));
+        if ($v === ""){ return null; }
+        if (!preg_match('/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/', $v)){ mer_error("Escribe ".$nombre." solo con números, por ejemplo 1500 o 1,500.50."); }
+        $v = round((float)str_replace(",", "", $v), 2);
+        if ($v <= 0 || $v > 9999999.99){ mer_error("Revisa ".$nombre.": debe ser mayor que cero y menor de 10 millones."); }
         return $v;
     }
     function mer_folio($id){ return "SM-".str_pad((string)(int)$id, 4, "0", STR_PAD_LEFT); }
@@ -97,14 +107,15 @@
         return $s["sede_id"] !== null && in_array((int)$s["sede_id"], $sedes, true);
     }
     function mer_puede_ver(Mercadeo $m, array $s){ return mer_ve_todas() || mer_de_la_agencia($m, $s); }
-    /* Vistos buenos que la persona puede dar en esta solicitud (agencia, gerencia, mercadeo) */
+    /* Vistos buenos que la persona puede dar en esta solicitud: solo los que pide la solicitud.
+       El encargado de Mercadeo da los dos; Administración, el de patrocinio, donación y presencia. */
     function mer_mis_vistos(Mercadeo $m, array $s){
-        $r = array();
-        if (es_admin() || ($s["sede_id"] !== null && in_array(usuario_actual_id(), $m->jefes_sede($s["sede_id"]), true))){ $r[] = "agencia"; }
-        if (tiene_permiso("mercadeo_gerencia")){ $r[] = "gerencia"; }
-        if (gestiona_mercadeo()){ $r[] = "mercadeo"; }
-        return $r;
+        return array_values(array_filter(Mercadeo::requeridos($s["smer_apoyos"]), function ($q){
+            return tiene_permiso("mercadeo_aprobar") || ($q === "gerencia" && tiene_permiso("mercadeo_gerencia"));
+        }));
     }
+    /* El encargado de Mercadeo da el visto de Administración diciendo con permiso de quién */
+    function mer_pide_autoriza($q){ return $q === "gerencia" && !tiene_permiso("mercadeo_gerencia"); }
     /* Solicitud que la persona puede ver; si no, 404 */
     function mer_solicitud(Mercadeo $m, $id){
         $s = $m->solicitud($id);
@@ -125,7 +136,7 @@
             "vistos"      => $act && in_array($e, array("pendiente", "revision", "reprogramada"), true) ? $pendientes : array(),
             "rechazar"    => $act ? ($antes && $vistos) : ($mer && in_array($e, array("pendiente", "proceso"), true)),
             "cancelar"    => ($agencia || $mer) && ($act ? $antes : $e === "pendiente"),
-            "reprogramar" => $act && $antes && ($agencia || $mer || in_array("agencia", $vistos, true)),
+            "reprogramar" => $act && $antes && ($agencia || $mer || (bool)$vistos),
             "entregar"    => $act && $mer && in_array($e, array("confirmada", "reprogramada"), true) && Mercadeo::con_vistos($s),
             "recibir"     => $act && $mer && $e === "entregada" && $hay_equipo,
             "completar"   => $mer && ($act ? (($e === "entregada" && !$hay_equipo)
@@ -133,6 +144,7 @@
                                            : $e === "proceso"),
             "tomar"       => !$act && $mer && $e === "pendiente",
             "editar"      => tiene_permiso("mercadeo_solicitar") && ($agencia || $mer) && in_array($e, Mercadeo::EDITABLES, true),
+            "autoriza"    => in_array("gerencia", $pendientes, true) && mer_pide_autoriza("gerencia"),
             "llamada"     => Mercadeo::resultado($s) !== null,
             "nota"        => true,
         );
@@ -189,7 +201,7 @@
         $d = array(
             "tipo" => $tipo, "usu_id" => $solicita, "usu_registra" => $yo, "sede_id" => null,
             "solicitante" => null, "contacto" => null, "telefono" => null, "respaldos" => array(),
-            "titulo" => mer_texto("titulo", 200), "apoyos" => null,
+            "titulo" => mer_texto("titulo", 200), "apoyos" => null, "monto" => null,
             "descrip" => mer_texto("descrip", 2000) ?: null, "lugar" => null,
             "requerida" => null, "hora_entrega" => null, "evento" => null, "hora_evento" => null, "devolver" => null,
             "observacion" => mer_texto("observacion", 1000) ?: null, "arch_id" => null,
@@ -198,7 +210,7 @@
         $personas = array();
         $bod_id = null;
         if ($tipo === "actividad"){
-            /* Agencia: la de quien registra (decide qué Jefe de Agencia da el visto bueno); al editar no cambia */
+            /* Agencia: la de quien registra (su Jefe de Agencia la ve); al editar no cambia */
             $mis = $s !== null && $s["sede_id"] !== null ? array((int)$s["sede_id"]) : $mercadeo->sedes_de($solicita);
             if (!$mis){ mer_error("Tu cuenta no tiene agencia. Pide a Informática que la asigne en Usuarios."); }
             $d["sede_id"] = $mis[0];
@@ -225,6 +237,7 @@
             $apoyos = array_values(array_intersect(array_keys(Mercadeo::APOYOS), array_map("strval", (array)($_POST["apoyos"] ?? array()))));
             if (!$apoyos){ mer_error("Marca qué apoyo piden (prestación, patrocinio, donación, promotor o presencia)."); }
             $d["apoyos"] = implode(",", $apoyos);
+            if (in_array("donacion", $apoyos, true)){ $d["monto"] = mer_dinero("monto", "el monto de la donación"); }
             $prestacion = in_array("prestacion", $apoyos, true);
             $f = mer_fechas_actividad($prestacion);
             $d["requerida"] = $f["fech_requerida"]; $d["hora_entrega"] = $f["hora_entrega"];
@@ -295,6 +308,7 @@
     function mer_cambios(Mercadeo $m, array $s, array $d, array $renglones, array $personas){
         $fecha = function ($f, $h){ return trim(mer_fmt($f)." ".$h); };
         $apoyos = function ($a){ return implode(", ", array_map(function ($x){ return Mercadeo::APOYOS[$x] ?? $x; }, array_filter(explode(",", (string)$a)))); };
+        $q = function ($n){ return $n === null ? "" : "Q".number_format((float)$n, 2); };
         $r = array();
         foreach (array(
             "Institución" => array($s["smer_solicitante"], $d["solicitante"]),
@@ -304,6 +318,7 @@
             "Título" => array($s["smer_titulo"], $d["titulo"]),
             "Lugar" => array($s["smer_lugar"], $d["lugar"]),
             "Qué piden" => array($apoyos($s["smer_apoyos"]), $apoyos($d["apoyos"])),
+            "Monto de la donación" => array($q($s["smer_monto"]), $q($d["monto"])),
             "Fecha requerida" => array($fecha($s["fech_requerida"], $s["hora_entrega"]), $fecha($d["requerida"], $d["hora_entrega"])),
             "Actividad" => array($fecha($s["fech_evento"], $s["hora_evento"]), $fecha($d["evento"], $d["hora_evento"])),
             "Devolución" => array(mer_fmt($s["fech_devolver"]), mer_fmt($d["devolver"])),
@@ -453,6 +468,8 @@
                 "yo"        => $yo,
                 "hoy"       => date("Y-m-d"),
                 "apoyos"    => Mercadeo::APOYOS,
+                "vistos"    => Mercadeo::VISTOS,
+                "aprobacion" => Mercadeo::APROBACION,
                 "personas"  => (new Usuario())->directorio(),
                 "promotores" => $mercadeo->promotores(),
                 "articulos" => $b ? $mercadeo->articulos($b["bod_id"]) : array(),
@@ -489,7 +506,7 @@
             $id = $mercadeo->crear($d, $renglones, $personas, $bod_id);
             bitacora("mercadeo_solicitada", "solicitud_mercadeo", $id, mer_folio($id)." · ".$tipo." · ".($d["solicitante"] ? $d["solicitante"]." · " : "").$d["titulo"]);
             if ($tipo === "actividad"){
-                notificar(array_merge($mercadeo->jefes_sede($d["sede_id"]), $mercadeo->gerentes(), $mercadeo->gestores()), "mercadeo_solicitud",
+                notificar(array_merge($mercadeo->aprobadores($d["apoyos"]), $mercadeo->gestores()), "mercadeo_solicitud",
                           "Solicitud de actividad por confirmar · ".mer_folio($id), $d["solicitante"]." · ".$d["titulo"]." · ".mer_fmt($d["evento"]),
                           "../SolicitudesMercadeo/?id=".$id, $id);
             } else {
@@ -507,15 +524,15 @@
             $cambios = mer_cambios($mercadeo, $s, $d, $renglones, $personas);
             if (!$cambios){ mer_error("No cambiaste nada."); }
             $texto = implode("; ", $cambios);
-            if ($s["vb_agencia_usu"] || $s["vb_gerencia_usu"] || $s["vb_mercadeo_usu"]){ $texto = "Los vistos buenos se deben dar otra vez. ".$texto; }
+            if ($s["vb_gerencia_usu"] || $s["vb_mercadeo_usu"]){ $texto = "Los vistos buenos se deben dar otra vez. ".$texto; }
             if (!$mercadeo->editar($s, $d, $renglones, $personas, $bod_id, $yo, $texto)){ mer_error("La solicitud cambió mientras tanto y ya no se puede editar."); }
             bitacora("mercadeo_editada", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"])." · ".mb_substr($texto, 0, 200));
-            $avisar = $s["smer_tipo"] === "actividad" ? array_merge($mercadeo->jefes_sede($d["sede_id"]), $mercadeo->gerentes()) : array();
+            $avisar = $s["smer_tipo"] === "actividad" ? $mercadeo->aprobadores($d["apoyos"]) : array();
             mer_avisar(array_merge(mer_interesados($s), $avisar, $mercadeo->gestores()), $s, "Solicitud editada", $texto);
             mer_ok();
             break;
 
-        /* Visto bueno de Jefe de Agencia, Gerencia o Mercadeo */
+        /* Visto bueno del encargado de Mercadeo o de Administración, si le toca */
         case "sol_visto":
             $s = mer_solicitud($mercadeo, mer_entero("smer_id"));
             $quien = (string)($_POST["quien"] ?? "");
@@ -523,14 +540,19 @@
                 auth_denegar(403, "ajax", "No te corresponde dar este visto bueno.");
             }
             $nota = mer_texto("nota", 1000);
+            if (mer_pide_autoriza($quien)){
+                $autoriza = mer_texto("autoriza", 200);
+                if (mb_strlen($autoriza) < 3){ mer_error("Escribe con permiso de quién das el visto bueno."); }
+                $nota = "Con permiso de ".$autoriza.($nota !== "" ? ". ".$nota : "");
+            }
             $nuevo = $mercadeo->visto($s["smer_id"], $quien, $yo, $nota ?: null);
             if ($nuevo === null){ mer_error("Este visto bueno ya estaba dado o la solicitud ya no está por confirmar."); }
             bitacora("mercadeo_visto", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"])." · ".Mercadeo::VISTOS[$quien]);
-            /* Antes le faltaba este visto bueno: si ahora tiene los tres, este fue el último */
+            /* Antes le faltaba este visto bueno: si ahora tiene todos, este fue el último */
             $s2 = $mercadeo->solicitud($s["smer_id"]);
             if ($s2 && Mercadeo::con_vistos($s2)){
                 bitacora("mercadeo_confirmada", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"]));
-                mer_avisar(array_merge(mer_interesados($s), $mercadeo->gestores()), $s, "Solicitud confirmada", "Tiene los tres vistos buenos.");
+                mer_avisar(array_merge(mer_interesados($s), $mercadeo->gestores()), $s, "Solicitud confirmada", "Tiene todos los vistos buenos.");
             } else {
                 mer_avisar(array((int)$s["usu_id"]), $s, "Visto bueno de ".Mercadeo::VISTOS[$quien], $nota ?: null);
             }
@@ -559,7 +581,7 @@
         case "sol_entregar":
             mer_gestor();
             $s = mer_solicitud($mercadeo, mer_entero("smer_id"));
-            if ($s["smer_tipo"] !== "actividad" || !Mercadeo::con_vistos($s)){ mer_error("La solicitud aún no tiene los tres vistos buenos."); }
+            if ($s["smer_tipo"] !== "actividad" || !Mercadeo::con_vistos($s)){ mer_error("A la solicitud aún le faltan vistos buenos."); }
             $obs = mer_texto("obs", 1000) ?: null;
             /* Primero se marca (evita entregar dos veces); si no alcanza el equipo, vuelve a su estado */
             $antes = $s["smer_estado"];
@@ -688,6 +710,11 @@
         /* 42S02 = la tabla no existe: la migración aún no está aplicada en esta base */
         if ($e->getCode() === "42S02"){
             mer_error("Falta aplicar en la base la migración 2026-12-11_mercadeo.sql (avisa a Informática).");
+        }
+        /* 42S22 = falta una columna: queda una migración posterior de Mercadeo sin aplicar */
+        if ($e->getCode() === "42S22"){
+            error_log("Mercadeo: ".$e->getMessage());
+            mer_error("Falta aplicar en la base una migración de Mercadeo (avisa a Informática; el diagnóstico dice cuál).");
         }
         throw $e;
     }
