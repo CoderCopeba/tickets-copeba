@@ -145,8 +145,10 @@ class Mercadeo extends Conectar {
 
     /* Quienes deben aprobar una actividad con esos apoyos ("prestacion,donacion") */
     public function aprobadores($apoyos){
-        $r = array();
-        foreach (self::requeridos($apoyos) as $q){ $r = array_merge($r, $q === "mercadeo" ? $this->encargados() : $this->gerentes()); }
+        $req = self::requeridos($apoyos);
+        if (!$req){ return array(); }
+        /* El encargado de Mercadeo aprueba todo; Administración, además, lo suyo */
+        $r = in_array("gerencia", $req, true) ? array_merge($this->encargados(), $this->gerentes()) : $this->encargados();
         return array_values(array_unique($r));
     }
 

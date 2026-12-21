@@ -113,7 +113,7 @@ Si el diagnóstico dice que faltan migraciones, avisa a Informática; no las eje
    `view/Bocinas|Carrileras|Toldos` sobre la pantalla compartida `view/Mercadeo/equipo.php`, usando la
    bodega y los préstamos de Bodega (artículos de la categoría "Utilería"; el tipo sale del nombre: "Bocina …",
    "Carrilera …", "Toldo …"); y `view/SolicitudesMercadeo`: actividades que piden instituciones de fuera (las registra
-   Atención al Asociado con PDF, las edita mientras no estén confirmadas, y las aprueban, según lo que piden, el encargado de Mercadeo (equipo, promotor) y/o Administración (patrocinio, donación, presencia);
+   Atención al Asociado con PDF, las edita mientras no estén confirmadas, y las aprueba el encargado de Mercadeo: equipo y promotor directamente; patrocinio, donación y presencia anotando con permiso de quién (eso también lo puede aprobar Administración);
    los promotores que se eligen son quienes están en el área Promotores o tienen "Promotor" en su Puesto) o trabajos internos. Cada actividad crea su
    evento en `tm_evento` y reserva el equipo en `td_evento_recurso` (avisa choques de fechas);
    permisos `mercadeo_gestionar` y `mercadeo_solicitar`; las demás áreas no entran, ver `entra_mercadeo()`),

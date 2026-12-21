@@ -1,8 +1,8 @@
 <?php
     /* Solicitudes a Mercadeo.
        - Actividad: lo que pide una institución, persona o grupo de fuera. La registra Atención al
-         Asociado con la carta en PDF; la aprueban el encargado de Mercadeo (equipo, promotor)
-         y/o Administración (patrocinio, donación, presencia), según lo que piden.
+         Asociado con la carta en PDF; la aprueba el encargado de Mercadeo (en patrocinio, donación
+         y presencia anota con permiso de quién) o, en eso, también Administración.
        - Trabajo: pedido interno a Mercadeo (diseño, publicidad).
        Quien registra ve las suyas y las de su agencia; Mercadeo y Gerencia ven todas. */
     require_once("../../config/conexion.php");
@@ -33,7 +33,7 @@
                 </div>
             </header>
 
-            <p class="cp-ayuda-caja">Registra aquí lo que una <b>institución, persona o grupo</b> pide a la cooperativa para una actividad (prestación de equipo, patrocinio, donación, promotor o presencia), con su carta en PDF. La aprueba el <b>encargado de Mercadeo</b> si piden equipo o promotor, y <b>Administración</b> si piden patrocinio, donación o presencia. También puedes pedir a Mercadeo un <b>trabajo</b> interno (diseño o publicidad).</p>
+            <p class="cp-ayuda-caja">Registra aquí lo que una <b>institución, persona o grupo</b> pide a la cooperativa para una actividad (prestación de equipo, patrocinio, donación, promotor o presencia), con su carta en PDF. La aprueba el <b>encargado de Mercadeo</b>. Si piden patrocinio, donación o presencia, anota con permiso de quién (o lo aprueba <b>Administración</b>). También puedes pedir a Mercadeo un <b>trabajo</b> interno (diseño o publicidad).</p>
 
             <div id="lista"></div>
         </div>

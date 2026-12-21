@@ -107,11 +107,15 @@
         return $s["sede_id"] !== null && in_array((int)$s["sede_id"], $sedes, true);
     }
     function mer_puede_ver(Mercadeo $m, array $s){ return mer_ve_todas() || mer_de_la_agencia($m, $s); }
-    /* Vistos buenos que la persona puede dar en esta solicitud: solo los que le tocan según lo que piden */
+    /* Vistos buenos que la persona puede dar en esta solicitud: solo los que pide la solicitud.
+       El encargado de Mercadeo da los dos; Administración, el de patrocinio, donación y presencia. */
     function mer_mis_vistos(Mercadeo $m, array $s){
-        $permiso = array("mercadeo" => "mercadeo_aprobar", "gerencia" => "mercadeo_gerencia");
-        return array_values(array_filter(Mercadeo::requeridos($s["smer_apoyos"]), function ($q) use ($permiso){ return tiene_permiso($permiso[$q]); }));
+        return array_values(array_filter(Mercadeo::requeridos($s["smer_apoyos"]), function ($q){
+            return tiene_permiso("mercadeo_aprobar") || ($q === "gerencia" && tiene_permiso("mercadeo_gerencia"));
+        }));
     }
+    /* El encargado de Mercadeo da el visto de Administración diciendo con permiso de quién */
+    function mer_pide_autoriza($q){ return $q === "gerencia" && !tiene_permiso("mercadeo_gerencia"); }
     /* Solicitud que la persona puede ver; si no, 404 */
     function mer_solicitud(Mercadeo $m, $id){
         $s = $m->solicitud($id);
@@ -140,6 +144,7 @@
                                            : $e === "proceso"),
             "tomar"       => !$act && $mer && $e === "pendiente",
             "editar"      => tiene_permiso("mercadeo_solicitar") && ($agencia || $mer) && in_array($e, Mercadeo::EDITABLES, true),
+            "autoriza"    => in_array("gerencia", $pendientes, true) && mer_pide_autoriza("gerencia"),
             "llamada"     => Mercadeo::resultado($s) !== null,
             "nota"        => true,
         );
@@ -535,6 +540,11 @@
                 auth_denegar(403, "ajax", "No te corresponde dar este visto bueno.");
             }
             $nota = mer_texto("nota", 1000);
+            if (mer_pide_autoriza($quien)){
+                $autoriza = mer_texto("autoriza", 200);
+                if (mb_strlen($autoriza) < 3){ mer_error("Escribe con permiso de quién das el visto bueno."); }
+                $nota = "Con permiso de ".$autoriza.($nota !== "" ? ". ".$nota : "");
+            }
             $nuevo = $mercadeo->visto($s["smer_id"], $quien, $yo, $nota ?: null);
             if ($nuevo === null){ mer_error("Este visto bueno ya estaba dado o la solicitud ya no está por confirmar."); }
             bitacora("mercadeo_visto", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"])." · ".Mercadeo::VISTOS[$quien]);

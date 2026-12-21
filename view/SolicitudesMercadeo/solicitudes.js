@@ -438,10 +438,15 @@ function pintarDetalle(r) {
         $.each(requeridos(s), function (_, q) {
             var t = VISTOS[q] + ' · ' + APROBACION[q].filter(function (a) { return tieneApoyo(s, a); }).map(function (a) { return cat.apoyos[a] || a; }).join(', ');
             var dado = s['vb_' + q + '_usu'];
-            $v.append($('<dt>').text(t), $('<dd>').append(dado
+            var $dd = $('<dd>').append(dado
                 ? $('<span>').append($('<span class="cp-estado abierto">').text('Visto bueno'), ' ',
                                      $('<small class="cp-suave">').text($.trim(s['vb_' + q]) + ' · ' + Copeba.fecha(s['vb_' + q + '_fech'])))
-                : $('<span class="cp-estado pendiente">').text('Pendiente')));
+                : $('<span class="cp-estado pendiente">').text('Pendiente'));
+            /* Si lo dio el encargado de Mercadeo en nombre de Administración: con permiso de quién */
+            var pre = 'Visto bueno de ' + VISTOS[q] + ': Con permiso de ';
+            var g = dado && r.seguimiento.filter(function (x) { return x.smseg_tipo === 'visto' && (x.smseg_texto || '').indexOf(pre) === 0; }).pop();
+            if (g) { $dd.append($('<div class="cp-suave">').text('Con permiso de ' + g.smseg_texto.substring(pre.length))); }
+            $v.append($('<dt>').text(t), $dd);
         });
         $c.append($v);
     }
@@ -546,6 +551,13 @@ function accion(acc, quien) {
     }
     switch (acc) {
         case 'visto':
+            if (quien === 'gerencia' && detalle.puede.autoriza) {
+                Copeba.pedirTexto('Visto bueno a ' + folio(id) + '. ¿Con permiso de qué usuario?',
+                    'Ej. Lic. Juan Pérez, Gerente General', function (t) {
+                        enviar('sol_visto', { quien: quien, autoriza: t }, 'Visto bueno registrado.');
+                    });
+                break;
+            }
             Copeba.confirmar('¿Dar el visto bueno de ' + VISTOS[quien] + ' a ' + folio(id) + '?', function () {
                 enviar('sol_visto', { quien: quien }, 'Visto bueno registrado.');
             });
