@@ -4,7 +4,7 @@
 var URL_MER = '../../controller/mercadeo.php?op=';
 var GESTIONA = Number($('#mer_solicitudes').data('gestiona')) === 1;
 var TODAS = Number($('#mer_solicitudes').data('todas')) === 1;
-var cat = { articulos: [], personas: [], apoyos: {}, promotores: [], lista: [], yo: 0, hoy: '' };
+var cat = { articulos: [], personas: [], apoyos: {}, promotores: [], autorizan: [], lista: [], yo: 0, hoy: '' };
 var lista, actual = null, detalle = null;
 var editando = null;   /* solicitud que se está editando, o null si es nueva */
 var ICO_SOL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
@@ -149,6 +149,7 @@ $(function () {
     $('#form_nueva').on('input', 'input[type="tel"]', function () { this.value = this.value.replace(/[^\d]/g, '').slice(0, 8); });
     $('#form_nueva').on('submit', enviarNueva);
     $('#form_reprogramar').on('submit', enviarReprogramar);
+    $('#form_permiso').on('submit', enviarPermiso);
     $('#det_acciones').on('click', '[data-accion]', function () { accion($(this).attr('data-accion'), $(this).attr('data-quien')); });
     $('#det_cuerpo').on('submit', '#form_nota', enviarNota);
     $('dialog').on('click', '[data-cerrar]', function () { this.closest('dialog').close(); });
@@ -421,7 +422,8 @@ function pintarDetalle(r) {
     }
     dato('Atiende', $.trim(s.atiende || ''));
     $c.append($dl);
-    if (s.smer_descrip) { $c.append($('<p style="white-space:pre-line;margin:0 0 12px">').text(s.smer_descrip)); }
+    /* Qué piden, con sus palabras: un renglón más de los datos, con su título */
+    if (s.smer_descrip) { dato('Descripción', s.smer_descrip); $dl.children('dd').last().css('white-space', 'pre-line'); }
     if (s.smer_observacion) { $c.append($('<p class="cp-suave" style="white-space:pre-line;margin:0 0 12px">').text('Observación: ' + s.smer_observacion)); }
     if (s.arch_id) {
         $c.append($('<p style="margin:0 0 12px">').append($('<a class="cp-btn cp-btn-borde cp-btn-chico" target="_blank" rel="noopener">')
@@ -551,13 +553,7 @@ function accion(acc, quien) {
     }
     switch (acc) {
         case 'visto':
-            if (quien === 'gerencia' && detalle.puede.autoriza) {
-                Copeba.pedirTexto('Visto bueno a ' + folio(id) + '. ¿Con permiso de qué usuario?',
-                    'Ej. Lic. Juan Pérez, Gerente General', function (t) {
-                        enviar('sol_visto', { quien: quien, autoriza: t }, 'Visto bueno registrado.');
-                    });
-                break;
-            }
+            if (quien === 'gerencia' && detalle.puede.autoriza) { abrirPermiso(); break; }
             Copeba.confirmar('¿Dar el visto bueno de ' + VISTOS[quien] + ' a ' + folio(id) + '?', function () {
                 enviar('sol_visto', { quien: quien }, 'Visto bueno registrado.');
             });
@@ -601,6 +597,32 @@ function accion(acc, quien) {
             Copeba.pedirTexto('Motivo de la cancelación', 'Ej. La institución suspendió la actividad', function (t) { enviar('sol_cancelar', { obs: t }, 'Solicitud cancelada.'); });
             break;
     }
+}
+
+/* El encargado de Mercadeo da el visto de Administración eligiendo con permiso de quién */
+function abrirPermiso() {
+    var $p = $('#pm_usuario').empty().append('<option></option>');
+    var quienes = cat.personas.filter(function (u) { return cat.autorizan.indexOf(Number(u.usu_id)) !== -1; });
+    $.each(quienes, function (_, u) { $p.append($('<option>').val(u.usu_id).text(u.usu_usuario + ' · ' + nombreDe(u))); });
+    if (!$p.data('select2')) {
+        $p.select2({ width: '100%', placeholder: 'Buscar por código o nombre…', dropdownParent: $p.parent().addClass('cp-campo-lista') });
+    }
+    $p.val(quienes.length === 1 ? quienes[0].usu_id : null).trigger('change');
+    $('#pm_vacio').prop('hidden', quienes.length > 0);
+    $('#form_permiso [type=submit]').prop('disabled', !quienes.length);
+    $('#dlg_pm_t').text('Visto bueno a ' + folio(actual.smer_id));
+    Copeba.dialogo('dlg_permiso');
+}
+
+function enviarPermiso(e) {
+    e.preventDefault();
+    var id = actual.smer_id, quien = $('#pm_usuario').val();
+    if (!quien) { Copeba.aviso('Elige con permiso de qué usuario das el visto bueno.'); return; }
+    Copeba.enviar(URL_MER + 'sol_visto', { smer_id: id, quien: 'gerencia', autoriza_id: quien }, 'No se pudo dar el visto bueno.').done(function () {
+        Copeba.dialogo('dlg_permiso', false);
+        Copeba.exito('Visto bueno registrado.');
+        recargarDetalle(id);
+    });
 }
 
 function abrirReprogramar() {

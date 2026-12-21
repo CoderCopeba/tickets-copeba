@@ -470,6 +470,8 @@
                 "apoyos"    => Mercadeo::APOYOS,
                 "vistos"    => Mercadeo::VISTOS,
                 "aprobacion" => Mercadeo::APROBACION,
+                /* De quién puede tener permiso el encargado de Mercadeo para patrocinio, donación y presencia */
+                "autorizan" => tiene_permiso("mercadeo_aprobar") ? $mercadeo->gerentes() : array(),
                 "personas"  => (new Usuario())->directorio(),
                 "promotores" => $mercadeo->promotores(),
                 "articulos" => $b ? $mercadeo->articulos($b["bod_id"]) : array(),
@@ -541,9 +543,11 @@
             }
             $nota = mer_texto("nota", 1000);
             if (mer_pide_autoriza($quien)){
-                $autoriza = mer_texto("autoriza", 200);
-                if (mb_strlen($autoriza) < 3){ mer_error("Escribe con permiso de quién das el visto bueno."); }
-                $nota = "Con permiso de ".$autoriza.($nota !== "" ? ". ".$nota : "");
+                /* Solo alguien de Administración que pueda aprobarlo */
+                $autoriza = mer_entero("autoriza_id");
+                if ($autoriza <= 0){ mer_error("Elige con permiso de qué usuario das el visto bueno."); }
+                if (!in_array($autoriza, $mercadeo->gerentes(), true)){ mer_error("Ese usuario no puede autorizar patrocinio, donación ni presencia."); }
+                $nota = "Con permiso de ".$mercadeo->nombre_usuario($autoriza).($nota !== "" ? ". ".$nota : "");
             }
             $nuevo = $mercadeo->visto($s["smer_id"], $quien, $yo, $nota ?: null);
             if ($nuevo === null){ mer_error("Este visto bueno ya estaba dado o la solicitud ya no está por confirmar."); }

@@ -133,6 +133,12 @@ class Mercadeo extends Conectar {
             array(AREA_GERENCIA)));
     }
 
+    /* Nombre para mostrar: "Nombre Apellido (usuario)", o null si no existe */
+    public function nombre_usuario($usu_id){
+        $f = $this->fila("SELECT usu_nom, usu_ape, usu_usuario FROM tm_usuario WHERE usu_id = ?", array((int)$usu_id));
+        return $f ? trim($f["usu_nom"]." ".$f["usu_ape"])." (".$f["usu_usuario"].")" : null;
+    }
+
     /* Encargado de Mercadeo: Responsable o Suplente de Mercadeo (salvo que se le quite) y quien tenga el permiso dado */
     public function encargados(){
         return self::ids($this->todos("

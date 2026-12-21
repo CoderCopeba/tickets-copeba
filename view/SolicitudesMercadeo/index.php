@@ -2,7 +2,7 @@
     /* Solicitudes a Mercadeo.
        - Actividad: lo que pide una institución, persona o grupo de fuera. La registra Atención al
          Asociado con la carta en PDF; la aprueba el encargado de Mercadeo (en patrocinio, donación
-         y presencia anota con permiso de quién) o, en eso, también Administración.
+         y presencia elige con permiso de qué usuario de Gerencia) o, en eso, también Administración.
        - Trabajo: pedido interno a Mercadeo (diseño, publicidad).
        Quien registra ve las suyas y las de su agencia; Mercadeo y Gerencia ven todas. */
     require_once("../../config/conexion.php");
@@ -33,7 +33,7 @@
                 </div>
             </header>
 
-            <p class="cp-ayuda-caja">Registra aquí lo que una <b>institución, persona o grupo</b> pide a la cooperativa para una actividad (prestación de equipo, patrocinio, donación, promotor o presencia), con su carta en PDF. La aprueba el <b>encargado de Mercadeo</b>. Si piden patrocinio, donación o presencia, anota con permiso de quién (o lo aprueba <b>Administración</b>). También puedes pedir a Mercadeo un <b>trabajo</b> interno (diseño o publicidad).</p>
+            <p class="cp-ayuda-caja">Registra aquí lo que una <b>institución, persona o grupo</b> pide a la cooperativa para una actividad (prestación de equipo, patrocinio, donación, promotor o presencia), con su carta en PDF. La aprueba el <b>encargado de Mercadeo</b>. Si piden patrocinio, donación o presencia, elige con permiso de qué usuario de Gerencia (o lo aprueba <b>Administración</b>). También puedes pedir a Mercadeo un <b>trabajo</b> interno (diseño o publicidad).</p>
 
             <div id="lista"></div>
         </div>
@@ -123,6 +123,14 @@
         </form>
     </dialog>
 
+    <!-- Detalle de una solicitud -->
+    <dialog class="cp-dialogo cp-dialogo-ancho" id="dlg_detalle" aria-labelledby="det_titulo">
+        <header><h2 id="det_titulo"></h2><p id="det_sub"></p></header>
+        <div class="cp-dialogo-cuerpo" id="det_cuerpo"></div>
+        <footer id="det_acciones"></footer>
+    </dialog>
+
+    <!-- Ventanas que se abren encima del detalle: van después de él para quedar por delante -->
     <!-- Reprogramar -->
     <dialog class="cp-dialogo" id="dlg_reprogramar" aria-labelledby="dlg_rep_t">
         <form id="form_reprogramar" method="dialog" novalidate>
@@ -146,11 +154,19 @@
         </form>
     </dialog>
 
-    <!-- Detalle de una solicitud -->
-    <dialog class="cp-dialogo cp-dialogo-ancho" id="dlg_detalle" aria-labelledby="det_titulo">
-        <header><h2 id="det_titulo"></h2><p id="det_sub"></p></header>
-        <div class="cp-dialogo-cuerpo" id="det_cuerpo"></div>
-        <footer id="det_acciones"></footer>
+    <!-- Visto bueno de Administración que da el encargado de Mercadeo: con permiso de quién -->
+    <dialog class="cp-dialogo" id="dlg_permiso" aria-labelledby="dlg_pm_t">
+        <form id="form_permiso" method="dialog" novalidate>
+            <header><h2 id="dlg_pm_t">Visto bueno</h2><p>Patrocinio, donación o presencia: elige con permiso de qué usuario lo apruebas.</p></header>
+            <div class="cp-dialogo-cuerpo">
+                <div class="cp-campo"><label for="pm_usuario">Con permiso de <span class="cp-obligatorio" aria-hidden="true">*</span></label><select id="pm_usuario" name="autoriza_id"></select></div>
+                <p class="cp-suave" id="pm_vacio" hidden>No hay usuarios de Gerencia que puedan autorizarlo. Pide a Informática que revise el área Gerencia en <b>Usuarios</b>.</p>
+            </div>
+            <footer>
+                <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>
+                <button type="submit" class="cp-btn cp-btn-primario">Dar visto bueno</button>
+            </footer>
+        </form>
     </dialog>
 
     <?php require_once("../MainJs/js.php");?>
