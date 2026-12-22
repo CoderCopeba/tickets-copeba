@@ -82,6 +82,8 @@ if (in_array("tm_ticket", $tablas, true)) {
     if (in_array("tm_solicitud_mercadeo", $tablas, true)) {
         $cm = $pdo->query("SHOW COLUMNS FROM tm_solicitud_mercadeo")->fetchAll(PDO::FETCH_COLUMN);
         in_array("smer_monto", $cm, true) ? ok("Migraciones al día (2026-12-14: monto de la donación)") : falla("Falta la migración 2026-12-14_mercadeo_monto.sql (avisa a Informática)");
+        $cp = $pdo->query("SHOW COLUMNS FROM td_solicitud_mercadeo_persona")->fetchAll(PDO::FETCH_COLUMN);
+        in_array("smpe_estado", $cp, true) ? ok("Migraciones al día (2026-12-22: agenda de promotores)") : falla("Falta la migración 2026-12-22_mercadeo_agenda_promotor.sql (avisa a Informática)");
     }
     ok($pdo->query("SELECT COUNT(*) FROM tm_usuario WHERE est = 1")->fetchColumn()." cuentas activas · "
        .$pdo->query("SELECT COUNT(*) FROM tm_ticket")->fetchColumn()." tickets");

@@ -23,6 +23,7 @@ const PERMISOS = array(
     "mercadeo_solicitar"  => array("Mercadeo", "Registrar solicitudes a Mercadeo", "Registra solicitudes y edita las de su agencia mientras no estén confirmadas.", "Atención al Asociado y Mercadeo, menos Pasantes"),
     "mercadeo_aprobar"    => array("Mercadeo", "Aprobar solicitudes a Mercadeo", "Visto bueno del encargado de Mercadeo a todas las solicitudes. En patrocinio, donación y presencia elige con permiso de qué usuario de Gerencia.", "Responsable o Suplente de Mercadeo"),
     "mercadeo_gerencia"   => array("Mercadeo", "Aprobar patrocinio, donación y presencia", "Visto bueno de Administración a las solicitudes que piden patrocinio, donación o presencia. Ve las de todas las agencias.", "Responsable de Gerencia y Administración"),
+    "mercadeo_promotor"   => array("Mercadeo", "Agenda de promotor", "Ve las actividades donde lo asignaron como promotor y anota cómo le fue.", "Área Promotores o Puesto con \"Promotor\""),
     "mercadeo_agencia"    => array("Mercadeo", "Ver solicitudes de su agencia", "El Jefe de Agencia ve las solicitudes a Mercadeo de su sede (no las aprueba).", "Responsable o Suplente de Jefatura de Agencia"),
     "bitacora_ver"        => array("Informática", "Ver la bitácora", "Accesos, contraseñas, permisos, bodega y compras.", "Áreas que atienden tickets (Informática)"),
 );
@@ -40,6 +41,10 @@ const SQL_ES_MERCADEO = "EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_a
 /* "La persona u es Responsable o Suplente de Mercadeo" (el encargado; no Diseño): aprueba equipo y promotores */
 const SQL_ES_ENCARGADO_MERCADEO = "EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
               WHERE au.usu_id = u.usu_id AND au.est = 1 AND a.est = 1 AND au.fun_id IN (1, 2) AND a.area_nom = '".AREA_MERCADEO."')";
+
+/* "La persona u es promotor": del área Promotores o con "Promotor" en su Puesto (como Mercadeo::promotores) */
+const SQL_ES_PROMOTOR = "EXISTS(SELECT 1 FROM td_area_usuario au INNER JOIN tm_area a ON a.area_id = au.area_id
+              WHERE au.usu_id = u.usu_id AND au.est = 1 AND a.est = 1 AND (a.area_nom = '".AREA_PROMOTORES."' OR au.au_puesto LIKE '%promotor%'))";
 
 /* "La persona u es de Atención al Asociado", sin Pasantes: registra las solicitudes a Mercadeo */
 const AREA_ATENCION = "Atención al Asociado";
@@ -63,6 +68,7 @@ const SQL_PERMISOS_CUENTA = "
        ".SQL_ES_MERCADEO." AS mercadeo,
        ".SQL_ES_ATENCION." AS atencion,
        ".SQL_ES_ENCARGADO_MERCADEO." AS encargado_mercadeo,
+       ".SQL_ES_PROMOTOR." AS promotor,
        (SELECT GROUP_CONCAT(CONCAT(pu.perm_clave, ':', pu.perm_valor)) FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id) AS ajustes";
 
 /* Pasos de compra (Compra::PASOS) => permiso que los hace */
@@ -85,6 +91,7 @@ function permisos_base(array $c){
         "mercadeo_gestionar"   => !empty($c["mercadeo"]),
         "mercadeo_solicitar"   => !empty($c["atencion"]) || !empty($c["mercadeo"]),
         "mercadeo_aprobar"     => !empty($c["encargado_mercadeo"]),
+        "mercadeo_promotor"    => !empty($c["promotor"]),
         "mercadeo_agencia"     => !empty($c["jefe_sede"]),
         "mercadeo_gerencia"    => !empty($c["responsable_reportes"]),
     );
@@ -127,6 +134,9 @@ function entra_mercadeo(){
     }
     return false;
 }
+/* Agenda de promotores: el promotor ve la suya; Mercadeo (y su encargado), la de todos */
+function ve_agenda_promotores(){ return tiene_permiso("mercadeo_promotor") || ve_agenda_de_todos(); }
+function ve_agenda_de_todos(){ return gestiona_mercadeo() || tiene_permiso("mercadeo_aprobar") || es_admin(); }
 /* Documentos: admin, quien tiene el permiso para su área o alguien a quien otra área le compartió */
 function puede_usar_documentos(){
     if (tiene_permiso("documentos_usar")){ return true; }

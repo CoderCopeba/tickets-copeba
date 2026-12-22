@@ -1464,6 +1464,12 @@ html:not([data-oscuro]) .cp-logo-oscuro, html[data-oscuro] .cp-logo-claro { disp
 .cp-sol-datos { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; margin: 0 0 14px; }
 .cp-sol-datos dt { color: var(--cp-texto-suave); font-weight: 400; }
 .cp-sol-datos dd { margin: 0; text-align: right; }
+/* Agenda de promotores: textos largos en celdas angostas, estado con su botón */
+.cp-ag-largo { min-width: 160px; max-width: 260px; white-space: pre-line; }
+.cp-ag-estado { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.cp-ag-filtro { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px; }
+.cp-ag-filtro label { color: var(--cp-texto-suave); }
+.cp-ag-filtro select { min-width: 240px; width: auto; }
 /* Calendario del mes de Solicitudes a Mercadeo */
 .cp-calmes { background: var(--cp-tarjeta); border: 1px solid var(--cp-borde); border-radius: 12px; padding: 14px; }
 .cp-calmes-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }

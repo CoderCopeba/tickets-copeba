@@ -22,6 +22,7 @@
             array("dir" => "Carrileras",      "texto" => "Carrileras",   "icono" => "carrilera", "permiso" => "gestiona_mercadeo"),
             array("dir" => "Toldos",          "texto" => "Toldos",       "icono" => "toldo",     "permiso" => "gestiona_mercadeo"),
             array("dir" => "SolicitudesMercadeo", "texto" => "Solicitudes", "suelto" => "Solicitudes a Mercadeo", "icono" => "solicitud", "permiso" => "entra_mercadeo"),
+            array("dir" => "AgendaPromotores", "texto" => "Agenda de promotores", "icono" => "calendario", "permiso" => "ve_agenda_promotores"),
         )),
         array("grupo" => "Control", "icono" => "reportes", "opciones" => array(
             array("dir" => "Reportes",        "texto" => "Reportes",     "icono" => "reportes", "reportes" => true),

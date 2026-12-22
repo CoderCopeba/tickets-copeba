@@ -15,20 +15,24 @@
     /* Ver el PDF de una solicitud: se abre en otra pestaña, por eso responde como vista */
     if (($_GET["op"] ?? "") === "archivo"){
         requiere_sesion("vista");
-        if (!entra_mercadeo()){ auth_denegar(403, "vista"); }
+        if (!entra_mercadeo() && !ve_agenda_promotores()){ auth_denegar(403, "vista"); }
         $m = new Mercadeo();
         try {
             $id = (int)($_GET["id"] ?? 0) > 0 ? $m->solicitud_de_archivo((int)$_GET["id"]) : null;
             $s = $id ? $m->solicitud($id) : null;
         } catch (PDOException $e){ $s = null; }   /* p. ej. migración aún sin aplicar */
-        if ($s === null || !mer_puede_ver($m, $s)){ auth_denegar(404, "vista", "El archivo no existe."); }
+        /* El promotor ve la carta de las actividades a las que va */
+        $ve = $s !== null && ((entra_mercadeo() && mer_puede_ver($m, $s)) || ve_agenda_de_todos() || $m->es_promotor_de($s["smer_id"], usuario_actual_id()));
+        if (!$ve){ auth_denegar(404, "vista", "El archivo no existe."); }
         $a = (new Archivo())->info((int)$s["arch_id"]);
         if ($a === null){ auth_denegar(404, "vista", "El archivo no existe."); }
         (new Archivo())->enviar($a);
     }
 
     requiere_sesion("ajax");
-    if (!entra_mercadeo()){ auth_denegar(403, "ajax", "No tienes acceso a Mercadeo."); }
+    /* Los promotores solo entran a su agenda */
+    $op_agenda = in_array((string)($_GET["op"] ?? ""), array("agenda", "agenda_marcar"), true);
+    if (!entra_mercadeo() && !($op_agenda && ve_agenda_promotores())){ auth_denegar(403, "ajax", "No tienes acceso a Mercadeo."); }
     header("Content-Type: application/json; charset=utf-8");
     $mercadeo = new Mercadeo();
     $bodega = new Bodega();
@@ -698,6 +702,39 @@
             break;
 
         /* Nota de seguimiento: cualquiera que pueda ver la solicitud */
+        /* Agenda de promotores: el promotor, la suya; el encargado de Mercadeo, la de todos */
+        case "agenda":
+            if (!ve_agenda_promotores()){ auth_denegar(403, "ajax", "La agenda es de los promotores."); }
+            $todos = ve_agenda_de_todos();
+            $hoy = new DateTime("today");
+            $desde = mer_fecha("desde") ?? (clone $hoy)->modify("-60 days")->format("Y-m-d");
+            $hasta = mer_fecha("hasta") ?? (clone $hoy)->modify("+180 days")->format("Y-m-d");
+            if ($hasta < $desde){ mer_error("La fecha final es anterior a la inicial."); }
+            echo json_encode(array(
+                "status"  => "ok",
+                "yo"      => $yo,
+                "todos"   => $todos,
+                "hoy"     => $hoy->format("Y-m-d"),
+                "estados" => Mercadeo::ESTADOS_PROMOTOR,
+                "filas"   => $mercadeo->agenda($desde, $hasta, $todos ? null : $yo),
+            ));
+            break;
+
+        /* El promotor anota cómo le fue en una actividad suya (vacío = quitar la marca) */
+        case "agenda_marcar":
+            $estado = (string)($_POST["estado"] ?? "");
+            if ($estado !== "" && !isset(Mercadeo::ESTADOS_PROMOTOR[$estado])){ mer_error("Elige un estado válido."); }
+            $obs = mer_texto("obs", 500);
+            $smer_id = mer_entero("smer_id");
+            if (!$mercadeo->marcar_promotor($smer_id, $yo, $estado === "" ? null : $estado, $obs === "" ? null : $obs)){
+                mer_error("No estás asignado como promotor en esa actividad.");
+            }
+            /* Queda en el seguimiento de la solicitud, para que Mercadeo lo vea */
+            $mercadeo->nota($smer_id, $yo, "Promotor: ".($estado === "" ? "quitó la marca" : Mercadeo::ESTADOS_PROMOTOR[$estado]).($obs !== "" ? ". ".$obs : ""));
+            bitacora("mercadeo_promotor", "solicitud_mercadeo", $smer_id, mer_folio($smer_id)." · ".($estado ?: "sin marca"));
+            mer_ok();
+            break;
+
         case "sol_nota":
             $s = mer_solicitud($mercadeo, mer_entero("smer_id"));
             $texto = mer_texto("texto", 1000);

@@ -133,6 +133,43 @@ class Mercadeo extends Conectar {
             array(AREA_GERENCIA)));
     }
 
+    /* ===== Agenda de promotores ===== */
+    const ESTADOS_PROMOTOR = array("realizada" => "Realizada", "no_realizada" => "No se realizó", "reprogramada" => "Reprogramada");
+
+    /* Actividades donde hay promotores asignados, de $desde a $hasta; con $usu_id, solo las de esa persona */
+    public function agenda($desde, $hasta, $usu_id = null){
+        $p = array($desde, $hasta);
+        $solo = "";
+        if ($usu_id !== null){ $solo = " AND sp.usu_id = ?"; $p[] = (int)$usu_id; }
+        return $this->todos("
+            SELECT sp.usu_id, p.usu_usuario, TRIM(CONCAT(p.usu_nom, ' ', COALESCE(p.usu_ape, ''))) AS promotor,
+                   sp.smpe_estado, sp.smpe_obs, sp.smpe_fech,
+                   s.smer_id, s.smer_estado, s.smer_solicitante, s.smer_titulo, s.smer_descrip, s.smer_lugar,
+                   s.smer_contacto, s.smer_telefono, s.smer_observacion, s.fech_evento,
+                   TIME_FORMAT(s.hora_evento, '%H:%i') AS hora_evento, se.sede_nom, s.arch_id, ar.arch_nombre
+            FROM td_solicitud_mercadeo_persona sp
+            INNER JOIN tm_solicitud_mercadeo s ON s.smer_id = sp.smer_id
+            INNER JOIN tm_usuario p ON p.usu_id = sp.usu_id
+            LEFT JOIN tm_sede se ON se.sede_id = s.sede_id
+            LEFT JOIN tm_archivo ar ON ar.arch_id = s.arch_id
+            WHERE sp.est = 1 AND sp.smpe_apoyo = 'promotor' AND s.est = 1 AND s.smer_tipo = 'actividad'
+              AND s.smer_estado NOT IN ('rechazada', 'cancelada') AND s.fech_evento BETWEEN ? AND ?".$solo."
+            ORDER BY s.fech_evento, s.hora_evento, s.smer_id, p.usu_usuario", $p);
+    }
+
+    /* El promotor anota cómo le fue. Solo en una actividad donde está asignado: devuelve false si no */
+    public function marcar_promotor($smer_id, $usu_id, $estado, $obs){
+        return $this->ejecutar("UPDATE td_solicitud_mercadeo_persona SET smpe_estado = ?, smpe_obs = ?, smpe_fech = NOW()
+                                 WHERE smer_id = ? AND usu_id = ? AND smpe_apoyo = 'promotor' AND est = 1",
+                                array($estado, $obs, (int)$smer_id, (int)$usu_id)) > 0;
+    }
+
+    /* ¿Va como promotor a esta solicitud? (para que pueda ver su carta) */
+    public function es_promotor_de($smer_id, $usu_id){
+        return (bool)$this->fila("SELECT 1 AS si FROM td_solicitud_mercadeo_persona WHERE smer_id = ? AND usu_id = ? AND smpe_apoyo = 'promotor' AND est = 1",
+                                  array((int)$smer_id, (int)$usu_id));
+    }
+
     /* Nombre para mostrar: "Nombre Apellido (usuario)", o null si no existe */
     public function nombre_usuario($usu_id){
         $f = $this->fila("SELECT usu_nom, usu_ape, usu_usuario FROM tm_usuario WHERE usu_id = ?", array((int)$usu_id));
