@@ -30,12 +30,13 @@
                 ? "Actividades donde se asignó a un promotor, día por día. Cada promotor anota en <b>Estado</b> cómo le fue."
                 : "Las actividades donde te asignaron como promotor, día por día. Después de cada una, pulsa <b>Marcar</b> y anota cómo te fue."; ?></p>
 
-            <?php if ($todos) { ?>
             <div class="cp-ag-filtro">
+                <?php if ($todos) { ?>
                 <label for="ag_promotor">Promotor</label>
                 <select class="cp-control" id="ag_promotor"><option value="">Todos los promotores</option></select>
+                <?php } ?>
+                <button type="button" class="cp-btn cp-btn-borde" id="btn_semana"><?php echo icono("descargar", 16, 2); ?> Descargar programación de la semana</button>
             </div>
-            <?php } ?>
             <div id="agenda"></div>
         </div>
     </div>
@@ -51,6 +52,21 @@
             <footer>
                 <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>
                 <button type="submit" class="cp-btn cp-btn-primario">Guardar</button>
+            </footer>
+        </form>
+    </dialog>
+
+    <!-- Programación semanal en PDF (formato "Mercadeo: Promoción y Publicidad") -->
+    <dialog class="cp-dialogo" id="dlg_semana" aria-labelledby="dlg_sm_t">
+        <form id="form_semana" method="dialog" novalidate>
+            <header><h2 id="dlg_sm_t">Descargar programación</h2><p>De lunes a domingo, en PDF.</p></header>
+            <div class="cp-dialogo-cuerpo">
+                <div class="cp-campo"><label for="sm_dia">Un día de la semana</label><input type="date" id="sm_dia" name="semana"></div>
+                <p class="cp-suave" id="sm_quien"></p>
+            </div>
+            <footer>
+                <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>
+                <button type="submit" class="cp-btn cp-btn-primario">Descargar</button>
             </footer>
         </form>
     </dialog>

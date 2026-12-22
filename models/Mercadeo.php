@@ -142,7 +142,7 @@ class Mercadeo extends Conectar {
         $solo = "";
         if ($usu_id !== null){ $solo = " AND sp.usu_id = ?"; $p[] = (int)$usu_id; }
         return $this->todos("
-            SELECT sp.usu_id, p.usu_usuario, TRIM(CONCAT(p.usu_nom, ' ', COALESCE(p.usu_ape, ''))) AS promotor,
+            SELECT sp.usu_id, p.usu_usuario, TRIM(CONCAT(p.usu_nom, ' ', COALESCE(p.usu_ape, ''))) AS promotor, p.usu_telefono,
                    sp.smpe_estado, sp.smpe_obs, sp.smpe_fech,
                    s.smer_id, s.smer_estado, s.smer_solicitante, s.smer_titulo, s.smer_descrip, s.smer_lugar,
                    s.smer_contacto, s.smer_telefono, s.smer_observacion, s.fech_evento,
@@ -162,6 +162,11 @@ class Mercadeo extends Conectar {
         return $this->ejecutar("UPDATE td_solicitud_mercadeo_persona SET smpe_estado = ?, smpe_obs = ?, smpe_fech = NOW()
                                  WHERE smer_id = ? AND usu_id = ? AND smpe_apoyo = 'promotor' AND est = 1",
                                 array($estado, $obs, (int)$smer_id, (int)$usu_id)) > 0;
+    }
+
+    /* Nombre y celular de una persona, para su hoja de programación aunque no tenga actividades */
+    public function persona_agenda($usu_id){
+        return $this->fila("SELECT TRIM(CONCAT(usu_nom, ' ', COALESCE(usu_ape, ''))) AS nombre, usu_telefono FROM tm_usuario WHERE usu_id = ?", array((int)$usu_id));
     }
 
     /* ¿Va como promotor a esta solicitud? (para que pueda ver su carta) */

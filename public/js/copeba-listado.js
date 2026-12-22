@@ -15,7 +15,9 @@
                                             // sin 'orden' se ordena por el texto que se ve;
                                             // pulsar el título: ascendente -> descendente -> sin orden
        vacio: 'No hay registros.',
-       exportar: { archivo: 'tickets', campos: [{ titulo, valor: fn(fila) }] },
+       exportar: { archivo: 'tickets', campos: [{ titulo, valor: fn(fila) }],
+                   pdf: true | { titulo, campos, detalle: fn() -> texto } },   // pdf: además del Excel, un PDF
+                                            // con lo que se ve (pestaña, búsqueda y orden); sin 'campos' usa los del Excel
        total: 'Total de tickets'
    });
    lista.datos(arreglo);   lista.cargando();
@@ -25,6 +27,8 @@
 
     var POR_PAGINA = [10, 25, 50, 100];
     var LUPA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+    /* Raíz del sistema (este archivo está en public/js/), para llegar a los controladores desde cualquier pantalla */
+    var RAIZ = (function () { var s = document.currentScript && document.currentScript.src; return s ? s.replace(/public\/js\/copeba-listado\.js.*$/, '') : '../../'; })();
     var BAJAR = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
     var FLECHAS = '<svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true"><path class="cp-orden-sube" d="M4 0 8 5H0z"/><path class="cp-orden-baja" d="M4 12 0 7h8z"/></svg>';
     var MAS ='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
@@ -69,7 +73,8 @@
             (o.pestanas && o.pestanas.length) ? $pestanas : $('<span>'),
             $('<div class="cp-listado-herr">').append(
                 $('<label class="cp-listado-buscar">').append($('<span class="cp-listado-lupa">').html(LUPA), $buscar),
-                o.exportar ? $('<button type="button" class="cp-btn cp-btn-borde" title="Descargar en Excel (CSV)">').html(BAJAR).append(' Exportar').on('click', exportar) : null
+                o.exportar ? $('<button type="button" class="cp-btn cp-btn-borde" title="Descargar en Excel (CSV)">').html(BAJAR).append(o.exportar.pdf ? ' Excel' : ' Exportar').on('click', exportar) : null,
+                o.exportar && o.exportar.pdf ? $('<button type="button" class="cp-btn cp-btn-borde" title="Descargar en PDF lo que se ve en la lista">').html(BAJAR).append(' PDF').on('click', exportarPdf) : null
             )
         );
 
@@ -221,6 +226,27 @@
         }
 
         pintar();
+        /* PDF con lo que se ve: el servidor (controller/exportar.php) solo le da formato.
+           Se manda por un formulario para que llegue como descarga sin salir de la pantalla. */
+        function exportarPdf() {
+            var e = o.exportar, p = e.pdf === true ? {} : e.pdf, campos = p.campos || e.campos;
+            var detalle = [];
+            if (o.pestanas && o.pestanas[pestana]) { detalle.push(o.pestanas[pestana].texto); }
+            if ($.trim($buscar.val())) { detalle.push('Búsqueda: "' + $.trim($buscar.val()) + '"'); }
+            if (p.detalle) { var extra = p.detalle(); if (extra) { detalle.push(extra); } }
+            var datos = {
+                titulo: p.titulo || o.titulo || 'Listado',
+                detalle: detalle.join(' · '),
+                archivo: e.archivo || 'listado',
+                titulos: campos.map(function (c) { return c.titulo; }),
+                filas: visibles.map(function (fila) { return campos.map(function (c) { var v = c.valor(fila); return v === null || v === undefined ? '' : String(v); }); })
+            };
+            var $f = $('<form method="post" style="display:none">').attr('action', RAIZ + 'controller/exportar.php?op=pdf').append(
+                $('<input type="hidden" name="csrf_token">').val($('meta[name="csrf-token"]').attr('content')),
+                $('<input type="hidden" name="datos">').val(JSON.stringify(datos)));
+            $('body').append($f); $f[0].submit(); $f.remove();
+        }
+
         return {
             datos: function (arr) { filas = arr || []; cargado = true; filtrar(); },
             cargando: function () { cargado = false; pintar(); },
