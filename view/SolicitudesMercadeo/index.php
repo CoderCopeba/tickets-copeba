@@ -35,7 +35,13 @@
 
             <p class="cp-ayuda-caja">Registra aquí lo que una <b>institución, persona o grupo</b> pide a la cooperativa para una actividad (prestación de equipo, patrocinio, donación, promotor o presencia), con su carta en PDF. La aprueba el <b>encargado de Mercadeo</b>. Si piden patrocinio, donación o presencia, elige con permiso de qué usuario de Gerencia (o lo aprueba <b>Administración</b>). También puedes pedir a Mercadeo un <b>trabajo</b> interno (diseño o publicidad).</p>
 
+            <!-- Lista o calendario del mes (con los mismos datos) -->
+            <div class="cp-pestanas-pagina" id="vista_sel">
+                <button type="button" class="activa" data-vista="lista" aria-pressed="true">Lista</button>
+                <button type="button" data-vista="calendario" aria-pressed="false">Calendario</button>
+            </div>
             <div id="lista"></div>
+            <section class="cp-calmes" id="calendario" aria-label="Calendario de actividades" hidden></section>
         </div>
     </div>
 

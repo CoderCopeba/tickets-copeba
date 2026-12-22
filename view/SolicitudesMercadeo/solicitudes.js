@@ -39,10 +39,11 @@ function requeridos(s) {
     return Object.keys(APROBACION).filter(function (q) { return APROBACION[q].some(function (a) { return piden.indexOf(a) !== -1; }); });
 }
 function cuantosVistos(s) { return requeridos(s).filter(function (q) { return s['vb_' + q + '_usu']; }).length; }
+/* Actividad abierta a la que aún le faltan vistos buenos */
+function porConfirmar(s) { return esActividad(s) && ['pendiente', 'revision', 'reprogramada'].indexOf(s.smer_estado) !== -1 && cuantosVistos(s) < requeridos(s).length; }
 function fechaHora(f, h) { return f ? Copeba.fecha(f) + (h ? ' ' + h : '') : ''; }
 
 $(function () {
-    var porConfirmar = function (s) { return esActividad(s) && ['pendiente', 'revision', 'reprogramada'].indexOf(s.smer_estado) !== -1 && cuantosVistos(s) < requeridos(s).length; };
     var pestanas = TODAS ? [
         { texto: 'Por confirmar', filtro: porConfirmar },
         { texto: 'Confirmadas', filtro: function (s) { return ['confirmada', 'reprogramada'].indexOf(s.smer_estado) !== -1 && !porConfirmar(s); } },
@@ -123,7 +124,9 @@ $(function () {
         ] }
     });
 
-    $('#lista').on('click', '[data-ver]', function () { abrirDetalle(Number($(this).attr('data-ver'))); });
+    $('#lista, #calendario').on('click', '[data-ver]', function () { abrirDetalle(Number($(this).attr('data-ver'))); });
+    $('#vista_sel').on('click', 'button', function () { cambiarVista($(this).attr('data-vista')); });
+    $('#calendario').on('click', '[data-mes]', function () { moverMes(Number($(this).attr('data-mes'))); });
     /* Hasta que lleguen agencias y usuarios no se puede abrir: saldría con las listas vacías */
     $('#btn_nueva').prop('disabled', true).on('click', function () { abrirNueva(); });
     $('#btn_respaldo').on('click', respaldo);
@@ -173,6 +176,7 @@ function cargar(listo) {
         cat = r;
         VISTOS = r.vistos; APROBACION = r.aprobacion;
         lista.datos(r.lista);
+        if (!$('#calendario').prop('hidden')) { pintarCalendario(); }
         $('#btn_nueva').prop('disabled', false);
         if (listo) { listo(); }
     }).fail(function (xhr) {
@@ -538,6 +542,82 @@ function pintarDetalle(r) {
     if (p.recibir) { boton('Recibir todo el equipo', 'recibir', 'cp-btn-primario'); }
     if (p.completar) { boton(act ? 'Marcar completada' : 'Marcar terminado', 'completar', 'cp-btn-primario'); }
     $a.append($('<button type="button" class="cp-btn cp-btn-borde" data-cerrar>').text('Cerrar'));
+}
+
+/* ===== Calendario del mes: cada actividad en el día en que se hace ===== */
+var MESES_CAL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+var mesCal = null;   /* [año, mes 0-11] que se está viendo */
+
+function cambiarVista(v) {
+    var cal = v === 'calendario';
+    $('#vista_sel button').each(function () { var si = $(this).attr('data-vista') === v; $(this).toggleClass('activa', si).attr('aria-pressed', si); });
+    $('#lista').prop('hidden', cal);
+    $('#calendario').prop('hidden', !cal);
+    if (cal) { pintarCalendario(); }
+}
+
+function moverMes(paso) {
+    if (paso === 0 || !mesCal) { mesCal = null; } else { var d = new Date(mesCal[0], mesCal[1] + paso, 1); mesCal = [d.getFullYear(), d.getMonth()]; }
+    pintarCalendario();
+}
+
+/* Color según cómo va: falta aprobarla, confirmada (o ya con el equipo), atrasada o ya cerrada */
+function claseCal(s) {
+    if (Number(s.atrasada) === 1) { return 'atrasada'; }
+    if (porConfirmar(s)) { return 'por-confirmar'; }
+    return s.smer_estado === 'completada' ? 'cerrada' : 'confirmada';
+}
+
+function pintarCalendario() {
+    var hoy = cat.hoy || new Date().toISOString().slice(0, 10);
+    if (!mesCal) { mesCal = [Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 1]; }
+    var dos = function (n) { return String(n).padStart(2, '0'); };
+    var iso = function (d) { return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()); };
+
+    /* Actividades por fecha (las rechazadas y canceladas no ocupan el día) */
+    var porDia = {};
+    $.each(cat.lista || [], function (_, s) {
+        if (!esActividad(s) || !s.fech_evento || ['rechazada', 'cancelada'].indexOf(s.smer_estado) !== -1) { return; }
+        (porDia[s.fech_evento] = porDia[s.fech_evento] || []).push(s);
+    });
+
+    var $c = $('#calendario').empty();
+    var titulo = MESES_CAL[mesCal[1]].replace(/^./, function (x) { return x.toUpperCase(); }) + ' ' + mesCal[0];
+    $c.append($('<div class="cp-calmes-cab">').append(
+        $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico" data-mes="-1" aria-label="Mes anterior">').text('‹'),
+        $('<h2>').text(titulo),
+        $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico" data-mes="1" aria-label="Mes siguiente">').text('›'),
+        $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico" data-mes="0">').text('Hoy'),
+        $('<div class="cp-calmes-leyenda">').append(
+            $('<span>').append('<i class="por-confirmar"></i>', 'Falta aprobar'),
+            $('<span>').append('<i class="confirmada"></i>', 'Confirmada'),
+            $('<span>').append('<i class="atrasada"></i>', 'Equipo atrasado'),
+            $('<span>').append('<i class="cerrada"></i>', 'Completada'))));
+
+    var $g = $('<div class="cp-calmes-grid">');
+    $.each(['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'], function (_, d) { $g.append($('<div class="cp-calmes-dsem">').text(d)); });
+    /* Desde el lunes de la semana del día 1 hasta el domingo de la semana del último día */
+    var primero = new Date(mesCal[0], mesCal[1], 1);
+    var d = new Date(mesCal[0], mesCal[1], 1 - ((primero.getDay() + 6) % 7));
+    var ultimo = new Date(mesCal[0], mesCal[1] + 1, 0);
+    var total = 0;
+    while (d <= ultimo || d.getDay() !== 1) {
+        var f = iso(d);
+        var $dia = $('<div class="cp-calmes-dia">').toggleClass('fuera', d.getMonth() !== mesCal[1]).toggleClass('hoy', f === hoy)
+            .append($('<span class="cp-calmes-num">').text(d.getDate()));
+        var del = (porDia[f] || []).sort(function (a, b) { return (a.hora_evento || '').localeCompare(b.hora_evento || ''); });
+        if (d.getMonth() === mesCal[1]) { total += del.length; }
+        $.each(del, function (_, s) {
+            $dia.append($('<button type="button" class="cp-calmes-act">').addClass(claseCal(s)).attr('data-ver', s.smer_id)
+                .attr('title', [folio(s.smer_id), s.smer_titulo, s.smer_lugar, s.equipo, estadoTexto(s)].filter(Boolean).join(' · '))
+                .append($('<span>').text((s.hora_evento ? s.hora_evento + ' ' : '') + s.smer_solicitante),
+                        s.equipo ? $('<small>').text(s.equipo) : null));
+        });
+        $g.append($dia);
+        d.setDate(d.getDate() + 1);
+    }
+    $c.append($g);
+    if (!total) { $c.append($('<p class="cp-vacio">').text('No hay actividades este mes.')); }
 }
 
 function recargarDetalle(id) { cargar(function () { abrirDetalle(id); }); }
