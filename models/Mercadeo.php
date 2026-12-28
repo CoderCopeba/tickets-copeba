@@ -134,6 +134,8 @@ class Mercadeo extends Conectar {
     }
 
     /* ===== Agenda de promotores ===== */
+    /* Llamadas sin respuesta al solicitante: después de estas, se llama al contacto de respaldo */
+    const MAX_INTENTOS = 2;
     const ESTADOS_PROMOTOR = array("realizada" => "Realizada", "no_realizada" => "No se realizó", "reprogramada" => "Reprogramada");
 
     /* Actividades donde hay promotores asignados, de $desde a $hasta; con $usu_id, solo las de esa persona */
@@ -315,7 +317,29 @@ class Mercadeo extends Conectar {
                            OR s.sede_id IN (SELECT au.sede_id FROM td_area_usuario au WHERE au.usu_id = ? AND au.est = 1))";
             array_push($p, (int)$usu_id, (int)$usu_id, (int)$usu_id);
         }
-        return $this->todos($sql." ORDER BY s.smer_id DESC LIMIT 1000", $p);
+        $filas = $this->todos($sql." ORDER BY s.smer_id DESC LIMIT 1000", $p);
+        /* Falta llamar: ya hay respuesta (aceptada o no) y aún no se registró que se le informó esa respuesta */
+        $ids = array_column($filas, "smer_id");
+        $informadas = array(); $intentos = array(); $ultimo = array();
+        if ($ids){
+            foreach ($this->todos("SELECT smer_id, smseg_estado, fech_crea FROM td_solicitud_mercadeo_seguimiento
+                                   WHERE smseg_tipo = 'llamada' AND smer_id IN (".implode(", ", array_fill(0, count($ids), "?")).")", $ids) as $g){
+                $informadas[$g["smer_id"]."|".$g["smseg_estado"]] = true;
+                /* Intentos sin respuesta: cuántos y el último */
+                if ($g["smseg_estado"] === "no_contesto"){
+                    $intentos[$g["smer_id"]] = ($intentos[$g["smer_id"]] ?? 0) + 1;
+                    $ultimo[$g["smer_id"]] = max($ultimo[$g["smer_id"]] ?? "", $g["fech_crea"]);
+                }
+            }
+        }
+        foreach ($filas as &$f){
+            $r = self::resultado($f);
+            $f["por_llamar"] = $r !== null && !isset($informadas[$f["smer_id"]."|".$r]);
+            $f["intentos"] = $intentos[$f["smer_id"]] ?? 0;
+            $f["ultimo_intento"] = $ultimo[$f["smer_id"]] ?? null;
+        }
+        unset($f);
+        return $filas;
     }
 
     public function solicitud($smer_id){
@@ -576,6 +600,15 @@ class Mercadeo extends Conectar {
         if ($s["smer_tipo"] !== "actividad"){ return null; }
         if ($s["smer_estado"] === "rechazada"){ return "rechazada"; }
         return in_array($s["smer_estado"], array("confirmada", "reprogramada", "entregada", "completada"), true) && self::con_vistos($s) ? "aceptada" : null;
+    }
+
+    /* Se le llamó al solicitante y no contestó: queda el intento (la solicitud sigue "por llamar"). Devuelve el número de intento. */
+    public function llamada_sin_respuesta($smer_id, $usu_id){
+        $n = 1 + (int)$this->fila("SELECT COUNT(*) AS n FROM td_solicitud_mercadeo_seguimiento WHERE smer_id = ? AND smseg_tipo = 'llamada' AND smseg_estado = 'no_contesto'",
+                                  array((int)$smer_id))["n"];
+        $this->anotar($smer_id, $usu_id, "llamada", "no_contesto", "Se llamó al solicitante y no contestó (intento ".$n." de ".self::MAX_INTENTOS.")"
+                       .($n >= self::MAX_INTENTOS ? ". Falta llamar al contacto de respaldo." : "."));
+        return $n;
     }
 
     /* El solicitante contestó la llamada y se le informó el resultado. Una vez por resultado: devuelve false si ya estaba. */

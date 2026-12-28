@@ -14,6 +14,7 @@ var ESTADOS = {
     reprogramada: ['Reprogramada', 'proceso'], entregada: ['Entregada', 'proceso'], proceso: ['En proceso', 'proceso'],
     completada: ['Completada', 'abierto'], rechazada: ['Rechazada', 'cerrado'], cancelada: ['Cancelada', 'neutro']
 };
+var MAX_INTENTOS = 2;   /* llamadas sin respuesta antes de llamar al respaldo (igual que Mercadeo::MAX_INTENTOS) */
 var ABIERTAS = ['pendiente', 'revision', 'confirmada', 'reprogramada', 'entregada', 'proceso'];
 /* Quién da cada visto bueno y qué apoyos aprueba (llegan del servidor en sol_inicio) */
 var VISTOS = {}, APROBACION = {};
@@ -26,6 +27,8 @@ function estado(s) {
     return $('<span class="cp-estado">').addClass(e[1]).text(e[0]);
 }
 function esActividad(s) { return s.smer_tipo === 'actividad'; }
+/* Ya tiene respuesta y falta llamar al solicitante para informársela */
+function porLlamar(s) { return s.por_llamar === true; }
 function apoyosTexto(s) {
     return String(s.smer_apoyos || '').split(',').filter(Boolean).map(function (a) {
         return (cat.apoyos[a] || a) + (a === 'donacion' && s.smer_monto ? ' (' + quetzales(s.smer_monto) + ')' : '');
@@ -46,6 +49,7 @@ function fechaHora(f, h) { return f ? Copeba.fecha(f) + (h ? ' ' + h : '') : '';
 $(function () {
     var pestanas = TODAS ? [
         { texto: 'Por confirmar', filtro: porConfirmar },
+        { texto: 'Por llamar', filtro: porLlamar },
         { texto: 'Confirmadas', filtro: function (s) { return ['confirmada', 'reprogramada'].indexOf(s.smer_estado) !== -1 && !porConfirmar(s); } },
         { texto: 'Entregadas', filtro: function (s) { return s.smer_estado === 'entregada'; } },
         { texto: 'Trabajos', filtro: function (s) { return !esActividad(s) && ABIERTAS.indexOf(s.smer_estado) !== -1; } },
@@ -54,6 +58,7 @@ $(function () {
         { texto: 'Todas', filtro: null }
     ] : [
         { texto: 'Abiertas', filtro: function (s) { return ABIERTAS.indexOf(s.smer_estado) !== -1; } },
+        { texto: 'Por llamar', filtro: porLlamar },
         { texto: 'Todas', filtro: null }
     ];
     var columnas = [
@@ -76,7 +81,18 @@ $(function () {
             return $('<span class="cp-mono">').text(cuantosVistos(s) + ' / ' + requeridos(s).length)
                 .attr('title', $.map(requeridos(s), function (q) { return VISTOS[q] + ': ' + (s['vb_' + q + '_usu'] ? 'sí' : 'pendiente'); }).join(' · '));
         } },
-        { titulo: 'Estado', orden: function (s) { return s.smer_estado; }, render: estado },
+        { titulo: 'Estado', orden: function (s) { return s.smer_estado; }, render: function (s) {
+            var $d = $('<div class="cp-sm-estado">').append(estado(s));
+            /* A quién falta avisarle la respuesta, con el teléfono a mano */
+            if (porLlamar(s)) {
+                var n = Number(s.intentos) || 0, alRespaldo = n >= MAX_INTENTOS;
+                $d.append($('<span class="cp-estado pendiente">').text(alRespaldo ? 'Llamar al respaldo' : 'Por llamar' + (n ? ' · ' + n + (n === 1 ? ' intento' : ' intentos') : ''))
+                    .attr('title', 'Falta informarle al solicitante que su solicitud ' + (s.smer_estado === 'rechazada' ? 'no fue aceptada' : 'fue aceptada')),
+                    alRespaldo ? $('<small class="cp-suave">').text(s.respaldos || 'Sin contacto de respaldo')
+                               : s.smer_telefono ? $('<small class="cp-suave">').text([s.smer_contacto, s.smer_telefono].filter(Boolean).join(' · ')) : null);
+            }
+            return $d;
+        } },
         { titulo: '', clase: 'cp-der', render: function (s) { return $('<button type="button" class="cp-btn cp-btn-borde cp-btn-chico">').attr('data-ver', s.smer_id).text('Ver'); } }
     ];
 
@@ -410,8 +426,14 @@ function pintarDetalle(r) {
     /* La primera línea del historial es de quien la subió al sistema */
     var alta = r.seguimiento[0];
     if (alta && Number(alta.usu_id) !== Number(s.usu_id)) { dato('La subió al sistema', alta.persona); }
-    var llamada = r.seguimiento.filter(function (g) { return g.smseg_tipo === 'llamada'; }).pop();
-    if (r.puede.llamada) { dato('Llamada al solicitante', 'Pendiente de informarle'); }
+    var llamada = r.seguimiento.filter(function (g) { return g.smseg_tipo === 'llamada' && g.smseg_estado !== 'no_contesto'; }).pop();
+    var sinRespuesta = r.seguimiento.filter(function (g) { return g.smseg_tipo === 'llamada' && g.smseg_estado === 'no_contesto'; });
+    if (r.puede.llamada) {
+        var ult = sinRespuesta[sinRespuesta.length - 1];
+        dato('Llamada al solicitante', 'Pendiente de informarle' + (ult ? ' · ' + sinRespuesta.length + (sinRespuesta.length === 1 ? ' intento' : ' intentos') + ' sin respuesta (el último: '
+            + Copeba.fecha(ult.fech_crea) + ' ' + Copeba.hora(ult.fech_crea) + ', ' + ult.persona + ')' : '')
+            + (!r.puede.no_contesto ? '. Llama al contacto de respaldo' + (r.solicitud.respaldos ? ': ' + r.solicitud.respaldos : ' (no tiene registrado)') + '.' : ''));
+    }
     else if (llamada) { dato('Llamada al solicitante', 'Contestó · le informó ' + llamada.persona + ' · ' + Copeba.fecha(llamada.fech_crea) + ' ' + Copeba.hora(llamada.fech_crea)); }
     if (act) {
         dato('Solicitante', [s.smer_contacto, s.smer_telefono].filter(Boolean).join(' · '));
@@ -534,7 +556,10 @@ function pintarDetalle(r) {
     if (p.cancelar) { boton('Cancelar', 'cancelar', 'cp-btn-borde cp-btn-peligro'); }
     if (p.rechazar) { boton('Rechazar', 'rechazar', 'cp-btn-borde cp-btn-peligro'); }
     if (p.editar) { boton('Editar', 'editar'); }
-    if (p.llamada) { boton('El solicitante contestó la llamada', 'llamada', 'cp-btn-primario'); }
+    if (p.llamada) {
+        boton('Contestó la llamada', 'llamada', 'cp-btn-primario');
+        if (p.no_contesto) { boton('No contestó', 'no_contesto', 'cp-btn-borde'); }
+    }
     if (p.reprogramar) { boton('Reprogramar', 'reprogramar'); }
     $.each(p.vistos, function (_, q) { boton('Visto bueno · ' + VISTOS[q], 'visto', 'cp-btn-primario', q); });
     if (p.tomar) { boton('Tomar el trabajo', 'tomar', 'cp-btn-primario'); }
@@ -647,6 +672,12 @@ function accion(acc, quien) {
         case 'llamada':
             Copeba.confirmar('¿Confirmas que el solicitante de ' + folio(id) + ' contestó y se le informó que su solicitud ' + (actual.smer_estado === 'rechazada' ? 'NO fue aceptada' : 'fue aceptada') + '?', function () {
                 enviar('sol_llamada', {}, 'Llamada registrada.');
+            });
+            break;
+        case 'no_contesto':
+            var ultimo = detalle.seguimiento.filter(function (g) { return g.smseg_tipo === 'llamada' && g.smseg_estado === 'no_contesto'; }).length + 1 >= MAX_INTENTOS;
+            Copeba.confirmar('¿Registrar que se llamó al solicitante de ' + folio(id) + ' y no contestó?' + (ultimo ? ' Es el último intento: después hay que llamar al contacto de respaldo.' : ' Seguirá en "Por llamar" para intentarlo de nuevo.'), function () {
+                enviar('sol_no_contesto', {}, ultimo ? 'Intento registrado. Ahora llama al contacto de respaldo.' : 'Intento registrado. Sigue pendiente de llamar.');
             });
             break;
         case 'reprogramar':

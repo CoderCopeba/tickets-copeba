@@ -1467,6 +1467,7 @@ html:not([data-oscuro]) .cp-logo-oscuro, html[data-oscuro] .cp-logo-claro { disp
 /* Agenda de promotores: textos largos en celdas angostas, estado con su botón */
 .cp-ag-largo { min-width: 160px; max-width: 260px; white-space: pre-line; }
 .cp-ag-estado { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.cp-sm-estado { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .cp-ag-pdf { margin-top: 6px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-family: var(--cp-fuente); }
 .cp-ag-filtro { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px; }
 .cp-ag-filtro label { color: var(--cp-texto-suave); }

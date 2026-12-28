@@ -488,9 +488,13 @@
             $seguimiento = $mercadeo->seguimiento($s["smer_id"]);
             $puede = mer_puede($mercadeo, $s);
             /* Si ya se le informó este resultado, no hace falta el botón */
+            $intentos = 0;
             foreach ($seguimiento as $g){
                 if ($g["smseg_tipo"] === "llamada" && $g["smseg_estado"] === Mercadeo::resultado($s)){ $puede["llamada"] = false; }
+                if ($g["smseg_tipo"] === "llamada" && $g["smseg_estado"] === "no_contesto"){ $intentos++; }
             }
+            /* "No contestó" solo hasta el máximo de intentos; después se llama al contacto de respaldo */
+            $puede["no_contesto"] = $puede["llamada"] && $intentos < Mercadeo::MAX_INTENTOS;
             echo json_encode(array(
                 "solicitud"   => $s,
                 "equipo"      => $mercadeo->equipo_de($s),
@@ -699,6 +703,22 @@
             if (!$mercadeo->llamada_contestada($s["smer_id"], $yo, $resultado)){ mer_error("Ya estaba registrado que el solicitante contestó la llamada."); }
             bitacora("mercadeo_llamada", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"])." · ".$resultado);
             mer_ok();
+            break;
+
+        /* Se llamó al solicitante y no contestó: queda el intento y la solicitud sigue "por llamar" */
+        case "sol_no_contesto":
+            $s = mer_solicitud($mercadeo, mer_entero("smer_id"));
+            $resultado = Mercadeo::resultado($s);
+            if ($resultado === null){ mer_error("Todavía no hay una respuesta que informarle al solicitante."); }
+            $intentos = 0;
+            foreach ($mercadeo->seguimiento($s["smer_id"]) as $g){
+                if ($g["smseg_tipo"] === "llamada" && $g["smseg_estado"] === $resultado){ mer_error("Ya estaba registrado que el solicitante contestó la llamada."); }
+                if ($g["smseg_tipo"] === "llamada" && $g["smseg_estado"] === "no_contesto"){ $intentos++; }
+            }
+            if ($intentos >= Mercadeo::MAX_INTENTOS){ mer_error("Ya van ".Mercadeo::MAX_INTENTOS." intentos sin respuesta: llama al contacto de respaldo."); }
+            $n = $mercadeo->llamada_sin_respuesta($s["smer_id"], $yo);
+            bitacora("mercadeo_llamada", "solicitud_mercadeo", $s["smer_id"], mer_folio($s["smer_id"])." · no contestó (intento ".$n.")");
+            mer_ok(array("intento" => $n));
             break;
 
         /* Nota de seguimiento: cualquiera que pueda ver la solicitud */
