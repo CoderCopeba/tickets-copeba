@@ -7,6 +7,24 @@
     $b = new Bitacora();
     $yo = usuario_actual_id();
 
+    /* Recordatorios de Mercadeo (entregas de mañana y equipo sin devolver): no hay tarea programada,
+       así que los revisa la campanita de quien gestiona Mercadeo, como mucho una vez por hora en cada
+       computadora. Si algo falla, la campanita sigue funcionando. */
+    function noti_toca_revisar($clave, $cada){
+        $archivo = sys_get_temp_dir().DIRECTORY_SEPARATOR."copeba_recordatorio_".$clave.".txt";
+        if (is_file($archivo) && time() - filemtime($archivo) < $cada){ return false; }
+        @touch($archivo);
+        return true;
+    }
+    if (($_GET["op"] ?? "") === "resumen" && !viendo_como() && gestiona_mercadeo() && noti_toca_revisar("mercadeo", 3600)){
+        try {
+            require_once("../models/Mercadeo.php");
+            (new Mercadeo())->recordatorios_equipo();
+        } catch (Throwable $e) {
+            error_log("Recordatorios de Mercadeo: ".$e->getMessage());
+        }
+    }
+
     switch ($_GET["op"] ?? "") {
         case "resumen":
             /* Si Informática pidió conectarse a su equipo, la pantalla abre la ventana de autorización */

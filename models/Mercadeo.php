@@ -175,6 +175,65 @@ class Mercadeo extends Conectar {
                                   array((int)$smer_id, (int)$usu_id));
     }
 
+    /* ---------- Recordatorios de equipo (campanita) ----------
+       A quienes gestionan Mercadeo: equipo que se entrega mañana (o hoy, si nadie lo vio el día antes)
+       y equipo que ya debía haber vuelto. Cada aviso sale una sola vez por persona; si cambia la fecha,
+       sale uno nuevo (la fecha va en el título). Devuelve cuántos avisos se crearon. */
+    public function recordatorios_equipo($hoy = null){
+        $zona = new DateTimeZone("America/Guatemala");
+        $dia = $hoy ? new DateTime($hoy, $zona) : new DateTime("today", $zona);
+        $h = $dia->format("Y-m-d");
+        $m = (clone $dia)->modify("+1 day")->format("Y-m-d");
+        $sols = $this->todos("
+            SELECT smer_id, smer_estado, smer_titulo, smer_solicitante, smer_lugar,
+                   COALESCE(fech_requerida, fech_evento) AS entrega, TIME_FORMAT(hora_entrega, '%H:%i') AS hora_entrega, fech_devolver
+            FROM tm_solicitud_mercadeo
+            WHERE est = 1 AND smer_tipo = 'actividad' AND FIND_IN_SET('prestacion', smer_apoyos) > 0
+              AND ((smer_estado IN ('confirmada', 'reprogramada') AND COALESCE(fech_requerida, fech_evento) BETWEEN ? AND ?)
+                OR (smer_estado = 'entregada' AND fech_devolver IS NOT NULL AND fech_devolver < ?))",
+            array($h, $m, $h));
+        if (!$sols){ return 0; }
+        $para = $this->gestores();
+        if (!$para){ return 0; }
+
+        $fmt = function ($f){ return date("d/m/Y", strtotime($f)); };
+        $avisos = array();
+        foreach ($sols as $s){
+            $folio = "SM-".str_pad((string)(int)$s["smer_id"], 4, "0", STR_PAD_LEFT);
+            $quien = trim($s["smer_titulo"].($s["smer_solicitante"] ? " · ".$s["smer_solicitante"] : ""));
+            if ($s["smer_estado"] === "entregada"){
+                $avisos[] = array("mercadeo_devolucion", "Equipo sin devolver · ".$folio." (debía volver el ".$fmt($s["fech_devolver"]).")",
+                                  $quien.". Revisa con quién está y registra la devolución en la pestaña Préstamos.", (int)$s["smer_id"]);
+            } else {
+                $cuando = $s["entrega"] === $h ? "Hoy" : "Mañana";
+                $avisos[] = array("mercadeo_entrega", "Entrega de equipo el ".$fmt($s["entrega"])." · ".$folio,
+                                  $cuando.($s["hora_entrega"] ? " a las ".$s["hora_entrega"] : "").": ".$quien.($s["smer_lugar"] ? " (".$s["smer_lugar"].")" : "").".",
+                                  (int)$s["smer_id"]);
+            }
+        }
+
+        /* Los que ya se mandaron (misma persona, tipo, solicitud y título) no se repiten */
+        $ids = array_values(array_unique(array_column($avisos, 3)));
+        $marcas = implode(", ", array_fill(0, count($ids), "?"));
+        $ya = array();
+        foreach ($this->todos("SELECT usu_id, noti_tipo, noti_ref_id, noti_titulo FROM td_notificacion
+                               WHERE noti_tipo IN ('mercadeo_entrega', 'mercadeo_devolucion') AND noti_ref_id IN (".$marcas.")", $ids) as $n){
+            $ya[$n["usu_id"]."|".$n["noti_tipo"]."|".$n["noti_ref_id"]."|".$n["noti_titulo"]] = true;
+        }
+        $filas = array(); $v = array();
+        foreach ($avisos as $a){
+            foreach ($para as $u){
+                $titulo = mb_substr($a[1], 0, 200);
+                if (isset($ya[$u."|".$a[0]."|".$a[3]."|".$titulo])){ continue; }
+                $filas[] = "(?, ?, ?, ?, ?, ?)";
+                array_push($v, (int)$u, $a[0], $titulo, mb_substr($a[2], 0, 300), "../SolicitudesMercadeo/?id=".$a[3], $a[3]);
+            }
+        }
+        if (!$filas){ return 0; }
+        $this->ejecutar("INSERT INTO td_notificacion (usu_id, noti_tipo, noti_titulo, noti_texto, noti_url, noti_ref_id) VALUES ".implode(", ", $filas), $v);
+        return count($filas);
+    }
+
     /* Nombre para mostrar: "Nombre Apellido (usuario)", o null si no existe */
     public function nombre_usuario($usu_id){
         $f = $this->fila("SELECT usu_nom, usu_ape, usu_usuario FROM tm_usuario WHERE usu_id = ?", array((int)$usu_id));
