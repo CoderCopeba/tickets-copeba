@@ -6,8 +6,8 @@
    - Solicitudes:
      - actividad: la pide una institución, persona o grupo de fuera; la registra la agencia
        con la carta en PDF. Crea su evento (tm_evento) y reserva el equipo en td_evento_recurso
-       (tablas de 2026-12-11_mercadeo_eventos.sql). Necesita tres vistos buenos:
-       Jefe de Agencia, Gerencia y Mercadeo.
+       (tablas de 2026-12-11_mercadeo_eventos.sql). Quién la aprueba depende de lo que piden (APROBACION):
+       equipo o promotor, el encargado de Mercadeo; patrocinio, donación o presencia, Administración.
      - trabajo: pedido interno a Mercadeo (diseño, publicidad).
    Migración: instalar/migraciones/2026-12-11_mercadeo.sql */
 require_once(__DIR__."/Bodega.php");
@@ -27,15 +27,16 @@ class Mercadeo extends Conectar {
     /* Apoyos que puede pedir una actividad */
     const APOYOS = array("prestacion" => "Prestación de equipo", "patrocinio" => "Patrocinio", "donacion" => "Donación",
                          "promotor" => "Promotor", "presencia" => "Presencia");
-    /* Vistos buenos que necesita una actividad => columna */
-    const VISTOS = array("agencia" => "Jefe de Agencia", "gerencia" => "Gerencia", "mercadeo" => "Mercadeo");
+    /* Vistos buenos => quién los da (columnas vb_<clave>_usu). vb_agencia queda en la tabla: ya no se pide. */
+    const VISTOS = array("mercadeo" => "Encargado de Mercadeo", "gerencia" => "Administración");
+    /* Qué apoyos aprueba cada uno: una actividad necesita el visto bueno de cada uno al que le toque algo */
+    const APROBACION = array("mercadeo" => array("prestacion", "promotor"), "gerencia" => array("patrocinio", "donacion", "presencia"));
     /* Estados en los que una solicitud sigue abierta */
     const ABIERTAS = array("pendiente", "revision", "confirmada", "reprogramada", "entregada", "proceso");
     /* Antes de entregar: se puede dar visto bueno, reprogramar, rechazar o cancelar */
     const ANTES_DE_ENTREGAR = array("pendiente", "revision", "confirmada", "reprogramada");
     /* Se puede editar mientras no esté confirmada */
     const EDITABLES = array("pendiente", "revision");
-    const AREA_JEFATURA = "Jefatura de Agencia";
 
     private function todos($sql, array $p = array()){
         $s = $this->Conexion()->prepare($sql);
@@ -132,17 +133,132 @@ class Mercadeo extends Conectar {
             array(AREA_GERENCIA)));
     }
 
-    /* Jefe de Agencia de una sede: Responsable/Suplente de Jefatura de Agencia en esa sede (salvo que se les quite)
-       y cualquiera de esa sede con el permiso "mercadeo_agencia" (p. ej. quien cubre al jefe) */
-    public function jefes_sede($sede_id){
+    /* ===== Agenda de promotores ===== */
+    /* Llamadas sin respuesta al solicitante: después de estas, se llama al contacto de respaldo */
+    const MAX_INTENTOS = 2;
+    const ESTADOS_PROMOTOR = array("realizada" => "Realizada", "no_realizada" => "No se realizó", "reprogramada" => "Reprogramada");
+
+    /* Actividades donde hay promotores asignados, de $desde a $hasta; con $usu_id, solo las de esa persona */
+    public function agenda($desde, $hasta, $usu_id = null){
+        $p = array($desde, $hasta);
+        $solo = "";
+        if ($usu_id !== null){ $solo = " AND sp.usu_id = ?"; $p[] = (int)$usu_id; }
+        return $this->todos("
+            SELECT sp.usu_id, p.usu_usuario, TRIM(CONCAT(p.usu_nom, ' ', COALESCE(p.usu_ape, ''))) AS promotor, p.usu_telefono,
+                   sp.smpe_estado, sp.smpe_obs, sp.smpe_fech,
+                   s.smer_id, s.smer_estado, s.smer_solicitante, s.smer_titulo, s.smer_descrip, s.smer_lugar,
+                   s.smer_contacto, s.smer_telefono, s.smer_observacion, s.fech_evento,
+                   TIME_FORMAT(s.hora_evento, '%H:%i') AS hora_evento, se.sede_nom, s.arch_id, ar.arch_nombre
+            FROM td_solicitud_mercadeo_persona sp
+            INNER JOIN tm_solicitud_mercadeo s ON s.smer_id = sp.smer_id
+            INNER JOIN tm_usuario p ON p.usu_id = sp.usu_id
+            LEFT JOIN tm_sede se ON se.sede_id = s.sede_id
+            LEFT JOIN tm_archivo ar ON ar.arch_id = s.arch_id
+            WHERE sp.est = 1 AND sp.smpe_apoyo = 'promotor' AND s.est = 1 AND s.smer_tipo = 'actividad'
+              AND s.smer_estado NOT IN ('rechazada', 'cancelada') AND s.fech_evento BETWEEN ? AND ?".$solo."
+            ORDER BY s.fech_evento, s.hora_evento, s.smer_id, p.usu_usuario", $p);
+    }
+
+    /* El promotor anota cómo le fue. Solo en una actividad donde está asignado: devuelve false si no */
+    public function marcar_promotor($smer_id, $usu_id, $estado, $obs){
+        return $this->ejecutar("UPDATE td_solicitud_mercadeo_persona SET smpe_estado = ?, smpe_obs = ?, smpe_fech = NOW()
+                                 WHERE smer_id = ? AND usu_id = ? AND smpe_apoyo = 'promotor' AND est = 1",
+                                array($estado, $obs, (int)$smer_id, (int)$usu_id)) > 0;
+    }
+
+    /* Nombre y celular de una persona, para su hoja de programación aunque no tenga actividades */
+    public function persona_agenda($usu_id){
+        return $this->fila("SELECT TRIM(CONCAT(usu_nom, ' ', COALESCE(usu_ape, ''))) AS nombre, usu_telefono FROM tm_usuario WHERE usu_id = ?", array((int)$usu_id));
+    }
+
+    /* ¿Va como promotor a esta solicitud? (para que pueda ver su carta) */
+    public function es_promotor_de($smer_id, $usu_id){
+        return (bool)$this->fila("SELECT 1 AS si FROM td_solicitud_mercadeo_persona WHERE smer_id = ? AND usu_id = ? AND smpe_apoyo = 'promotor' AND est = 1",
+                                  array((int)$smer_id, (int)$usu_id));
+    }
+
+    /* ---------- Recordatorios de equipo (campanita) ----------
+       A quienes gestionan Mercadeo: equipo que se entrega mañana (o hoy, si nadie lo vio el día antes)
+       y equipo que ya debía haber vuelto. Cada aviso sale una sola vez por persona; si cambia la fecha,
+       sale uno nuevo (la fecha va en el título). Devuelve cuántos avisos se crearon. */
+    public function recordatorios_equipo($hoy = null){
+        $zona = new DateTimeZone("America/Guatemala");
+        $dia = $hoy ? new DateTime($hoy, $zona) : new DateTime("today", $zona);
+        $h = $dia->format("Y-m-d");
+        $m = (clone $dia)->modify("+1 day")->format("Y-m-d");
+        $sols = $this->todos("
+            SELECT smer_id, smer_estado, smer_titulo, smer_solicitante, smer_lugar,
+                   COALESCE(fech_requerida, fech_evento) AS entrega, TIME_FORMAT(hora_entrega, '%H:%i') AS hora_entrega, fech_devolver
+            FROM tm_solicitud_mercadeo
+            WHERE est = 1 AND smer_tipo = 'actividad' AND FIND_IN_SET('prestacion', smer_apoyos) > 0
+              AND ((smer_estado IN ('confirmada', 'reprogramada') AND COALESCE(fech_requerida, fech_evento) BETWEEN ? AND ?)
+                OR (smer_estado = 'entregada' AND fech_devolver IS NOT NULL AND fech_devolver < ?))",
+            array($h, $m, $h));
+        if (!$sols){ return 0; }
+        $para = $this->gestores();
+        if (!$para){ return 0; }
+
+        $fmt = function ($f){ return date("d/m/Y", strtotime($f)); };
+        $avisos = array();
+        foreach ($sols as $s){
+            $folio = "SM-".str_pad((string)(int)$s["smer_id"], 4, "0", STR_PAD_LEFT);
+            $quien = trim($s["smer_titulo"].($s["smer_solicitante"] ? " · ".$s["smer_solicitante"] : ""));
+            if ($s["smer_estado"] === "entregada"){
+                $avisos[] = array("mercadeo_devolucion", "Equipo sin devolver · ".$folio." (debía volver el ".$fmt($s["fech_devolver"]).")",
+                                  $quien.". Revisa con quién está y registra la devolución en la pestaña Préstamos.", (int)$s["smer_id"]);
+            } else {
+                $cuando = $s["entrega"] === $h ? "Hoy" : "Mañana";
+                $avisos[] = array("mercadeo_entrega", "Entrega de equipo el ".$fmt($s["entrega"])." · ".$folio,
+                                  $cuando.($s["hora_entrega"] ? " a las ".$s["hora_entrega"] : "").": ".$quien.($s["smer_lugar"] ? " (".$s["smer_lugar"].")" : "").".",
+                                  (int)$s["smer_id"]);
+            }
+        }
+
+        /* Los que ya se mandaron (misma persona, tipo, solicitud y título) no se repiten */
+        $ids = array_values(array_unique(array_column($avisos, 3)));
+        $marcas = implode(", ", array_fill(0, count($ids), "?"));
+        $ya = array();
+        foreach ($this->todos("SELECT usu_id, noti_tipo, noti_ref_id, noti_titulo FROM td_notificacion
+                               WHERE noti_tipo IN ('mercadeo_entrega', 'mercadeo_devolucion') AND noti_ref_id IN (".$marcas.")", $ids) as $n){
+            $ya[$n["usu_id"]."|".$n["noti_tipo"]."|".$n["noti_ref_id"]."|".$n["noti_titulo"]] = true;
+        }
+        $filas = array(); $v = array();
+        foreach ($avisos as $a){
+            foreach ($para as $u){
+                $titulo = mb_substr($a[1], 0, 200);
+                if (isset($ya[$u."|".$a[0]."|".$a[3]."|".$titulo])){ continue; }
+                $filas[] = "(?, ?, ?, ?, ?, ?)";
+                array_push($v, (int)$u, $a[0], $titulo, mb_substr($a[2], 0, 300), "../SolicitudesMercadeo/?id=".$a[3], $a[3]);
+            }
+        }
+        if (!$filas){ return 0; }
+        $this->ejecutar("INSERT INTO td_notificacion (usu_id, noti_tipo, noti_titulo, noti_texto, noti_url, noti_ref_id) VALUES ".implode(", ", $filas), $v);
+        return count($filas);
+    }
+
+    /* Nombre para mostrar: "Nombre Apellido (usuario)", o null si no existe */
+    public function nombre_usuario($usu_id){
+        $f = $this->fila("SELECT usu_nom, usu_ape, usu_usuario FROM tm_usuario WHERE usu_id = ?", array((int)$usu_id));
+        return $f ? trim($f["usu_nom"]." ".$f["usu_ape"])." (".$f["usu_usuario"].")" : null;
+    }
+
+    /* Encargado de Mercadeo: Responsable o Suplente de Mercadeo (salvo que se le quite) y quien tenga el permiso dado */
+    public function encargados(){
         return self::ids($this->todos("
-            SELECT DISTINCT au.usu_id FROM td_area_usuario au
-            INNER JOIN tm_area a ON a.area_id = au.area_id
-            INNER JOIN tm_usuario u ON u.usu_id = au.usu_id AND u.est = 1
-            LEFT JOIN td_permiso_usuario pu ON pu.usu_id = au.usu_id AND pu.perm_clave = 'mercadeo_agencia'
-            WHERE au.sede_id = ? AND au.est = 1
-              AND ((a.area_nom = ? AND au.fun_id IN (1, 2) AND (pu.perm_valor IS NULL OR pu.perm_valor = 1)) OR pu.perm_valor = 1)",
-            array((int)$sede_id, self::AREA_JEFATURA)));
+            SELECT u.usu_id FROM tm_usuario u
+            WHERE u.est = 1 AND (
+                  (".SQL_ES_ENCARGADO_MERCADEO."
+                   AND NOT EXISTS(SELECT 1 FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id AND pu.perm_clave = 'mercadeo_aprobar' AND pu.perm_valor = 0))
+               OR EXISTS(SELECT 1 FROM td_permiso_usuario pu WHERE pu.usu_id = u.usu_id AND pu.perm_clave = 'mercadeo_aprobar' AND pu.perm_valor = 1))"));
+    }
+
+    /* Quienes deben aprobar una actividad con esos apoyos ("prestacion,donacion") */
+    public function aprobadores($apoyos){
+        $req = self::requeridos($apoyos);
+        if (!$req){ return array(); }
+        /* El encargado de Mercadeo aprueba todo; Administración, además, lo suyo */
+        $r = in_array("gerencia", $req, true) ? array_merge($this->encargados(), $this->gerentes()) : $this->encargados();
+        return array_values(array_unique($r));
     }
 
     /* Sedes de una persona: primero la de su cuenta, después las de sus áreas */
@@ -158,7 +274,7 @@ class Mercadeo extends Conectar {
 
     const SQL_SOLICITUD = "
         SELECT s.smer_id, s.smer_tipo, s.eve_id, s.usu_id, s.sede_id, s.smer_solicitante, s.smer_contacto, s.smer_telefono,
-               s.smer_titulo, s.smer_apoyos, s.smer_descrip, s.smer_lugar,
+               s.smer_titulo, s.smer_apoyos, s.smer_monto, s.smer_descrip, s.smer_lugar,
                s.fech_requerida, TIME_FORMAT(s.hora_entrega, '%H:%i') AS hora_entrega,
                s.fech_evento, TIME_FORMAT(s.hora_evento, '%H:%i') AS hora_evento, s.fech_devolver,
                s.smer_observacion, s.arch_id, s.smer_estado, s.smer_estado_obs,
@@ -201,7 +317,29 @@ class Mercadeo extends Conectar {
                            OR s.sede_id IN (SELECT au.sede_id FROM td_area_usuario au WHERE au.usu_id = ? AND au.est = 1))";
             array_push($p, (int)$usu_id, (int)$usu_id, (int)$usu_id);
         }
-        return $this->todos($sql." ORDER BY s.smer_id DESC LIMIT 1000", $p);
+        $filas = $this->todos($sql." ORDER BY s.smer_id DESC LIMIT 1000", $p);
+        /* Falta llamar: ya hay respuesta (aceptada o no) y aún no se registró que se le informó esa respuesta */
+        $ids = array_column($filas, "smer_id");
+        $informadas = array(); $intentos = array(); $ultimo = array();
+        if ($ids){
+            foreach ($this->todos("SELECT smer_id, smseg_estado, fech_crea FROM td_solicitud_mercadeo_seguimiento
+                                   WHERE smseg_tipo = 'llamada' AND smer_id IN (".implode(", ", array_fill(0, count($ids), "?")).")", $ids) as $g){
+                $informadas[$g["smer_id"]."|".$g["smseg_estado"]] = true;
+                /* Intentos sin respuesta: cuántos y el último */
+                if ($g["smseg_estado"] === "no_contesto"){
+                    $intentos[$g["smer_id"]] = ($intentos[$g["smer_id"]] ?? 0) + 1;
+                    $ultimo[$g["smer_id"]] = max($ultimo[$g["smer_id"]] ?? "", $g["fech_crea"]);
+                }
+            }
+        }
+        foreach ($filas as &$f){
+            $r = self::resultado($f);
+            $f["por_llamar"] = $r !== null && !isset($informadas[$f["smer_id"]."|".$r]);
+            $f["intentos"] = $intentos[$f["smer_id"]] ?? 0;
+            $f["ultimo_intento"] = $ultimo[$f["smer_id"]] ?? null;
+        }
+        unset($f);
+        return $filas;
     }
 
     public function solicitud($smer_id){
@@ -313,11 +451,11 @@ class Mercadeo extends Conectar {
             $pdo->prepare("INSERT INTO tm_solicitud_mercadeo
                     (smer_tipo, eve_id, usu_id, sede_id, smer_solicitante, smer_contacto, smer_telefono, smer_titulo, smer_apoyos,
                      smer_descrip, smer_lugar, fech_requerida, hora_entrega, fech_evento, hora_evento, fech_devolver,
-                     smer_observacion, arch_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                     smer_observacion, arch_id, smer_monto)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 ->execute(array($d["tipo"], $eve_id, (int)$d["usu_id"], $d["sede_id"], $d["solicitante"], $d["contacto"], $d["telefono"],
                                 $d["titulo"], $d["apoyos"], $d["descrip"], $d["lugar"], $d["requerida"], $d["hora_entrega"],
-                                $d["evento"], $d["hora_evento"], $d["devolver"], $d["observacion"], $d["arch_id"]));
+                                $d["evento"], $d["hora_evento"], $d["devolver"], $d["observacion"], $d["arch_id"], $d["monto"]));
             $id = (int)$pdo->lastInsertId();
             $per = $pdo->prepare("INSERT INTO td_solicitud_mercadeo_persona (smer_id, usu_id, smpe_apoyo) VALUES (?, ?, ?)");
             foreach ($personas as $usu => $apoyo){ $per->execute(array($id, (int)$usu, $apoyo)); }
@@ -341,13 +479,13 @@ class Mercadeo extends Conectar {
             $n = $this->ejecutar("
                 UPDATE tm_solicitud_mercadeo SET sede_id = ?, smer_solicitante = ?, smer_contacto = ?, smer_telefono = ?, smer_titulo = ?,
                        smer_apoyos = ?, smer_descrip = ?, smer_lugar = ?, fech_requerida = ?, hora_entrega = ?, fech_evento = ?, hora_evento = ?,
-                       fech_devolver = ?, smer_observacion = ?, arch_id = ?, smer_estado = 'pendiente',
+                       fech_devolver = ?, smer_observacion = ?, arch_id = ?, smer_monto = ?, smer_estado = 'pendiente',
                        vb_agencia_usu = NULL, vb_agencia_fech = NULL, vb_gerencia_usu = NULL, vb_gerencia_fech = NULL,
                        vb_mercadeo_usu = NULL, vb_mercadeo_fech = NULL, fech_modi = NOW()
                 WHERE smer_id = ? AND est = 1 AND smer_estado IN (".self::marcas(self::EDITABLES).")",
                 array_merge(array($d["sede_id"], $d["solicitante"], $d["contacto"], $d["telefono"], $d["titulo"], $d["apoyos"], $d["descrip"],
                       $d["lugar"], $d["requerida"], $d["hora_entrega"], $d["evento"], $d["hora_evento"], $d["devolver"], $d["observacion"],
-                      $d["arch_id"], $id), self::EDITABLES));
+                      $d["arch_id"], $d["monto"], $id), self::EDITABLES));
             if ($n === 0){ $pdo->rollBack(); return false; }
             if (!empty($s["eve_id"])){
                 $eve_id = (int)$s["eve_id"];
@@ -427,27 +565,28 @@ class Mercadeo extends Conectar {
         return $n > 0;
     }
 
-    /* Visto bueno de "agencia", "gerencia" o "mercadeo". Con los tres, la actividad queda confirmada
-       (o sigue reprogramada); con el primero pasa de pendiente a revisión.
-       Devuelve el estado nuevo, o null si ya lo había dado o ya no se puede. */
+    /* Visto bueno de "mercadeo" o "gerencia". Con todos los que le tocan (requeridos), la actividad queda
+       confirmada (o sigue reprogramada); con el primero pasa de pendiente a revisión.
+       Devuelve el estado nuevo, o null si ya lo había dado, no le toca o ya no se puede. */
     public function visto($smer_id, $quien, $usu_id, $nota = null){
-        if (!isset(self::VISTOS[$quien])){ return null; }
-        $otros = array_values(array_diff(array_keys(self::VISTOS), array($quien)));
-        /* smer_estado va primero: se calcula con los valores de antes del cambio */
+        $s = $this->solicitud($smer_id);
+        if ($s === null || !in_array($quien, self::requeridos($s["smer_apoyos"]), true)){ return null; }
         $n = $this->ejecutar("
-            UPDATE tm_solicitud_mercadeo SET
-                smer_estado = CASE WHEN vb_".$otros[0]."_usu IS NOT NULL AND vb_".$otros[1]."_usu IS NOT NULL
-                                   THEN IF(smer_estado = 'reprogramada', 'reprogramada', 'confirmada')
-                                   WHEN smer_estado = 'pendiente' THEN 'revision' ELSE smer_estado END,
-                vb_".$quien."_usu = ?, vb_".$quien."_fech = NOW(), fech_modi = NOW()
+            UPDATE tm_solicitud_mercadeo SET vb_".$quien."_usu = ?, vb_".$quien."_fech = NOW(), fech_modi = NOW()
             WHERE smer_id = ? AND est = 1 AND smer_tipo = 'actividad' AND vb_".$quien."_usu IS NULL
               AND smer_estado IN ('pendiente', 'revision', 'reprogramada')", array((int)$usu_id, (int)$smer_id));
         if ($n === 0){ return null; }
-        $s = $this->fila("SELECT smer_estado FROM tm_solicitud_mercadeo WHERE smer_id = ?", array((int)$smer_id));
-        $texto = "Visto bueno de ".self::VISTOS[$quien].($nota ? ": ".$nota : "");
-        $this->anotar($smer_id, $usu_id, "visto", $s["smer_estado"], $texto);
-        if ($s["smer_estado"] === "confirmada"){ $this->sincronizar_evento($smer_id); }
-        return $s["smer_estado"];
+        /* Se lee de nuevo: si otro aprobó al mismo tiempo, el último en leer ve los dos y la confirma */
+        $s = $this->solicitud($smer_id);
+        if (self::con_vistos($s)){
+            $this->ejecutar("UPDATE tm_solicitud_mercadeo SET smer_estado = 'confirmada' WHERE smer_id = ? AND smer_estado IN ('pendiente', 'revision')", array((int)$smer_id));
+        } else {
+            $this->ejecutar("UPDATE tm_solicitud_mercadeo SET smer_estado = 'revision' WHERE smer_id = ? AND smer_estado = 'pendiente'", array((int)$smer_id));
+        }
+        $estado = $this->fila("SELECT smer_estado FROM tm_solicitud_mercadeo WHERE smer_id = ?", array((int)$smer_id))["smer_estado"];
+        $this->anotar($smer_id, $usu_id, "visto", $estado, "Visto bueno de ".self::VISTOS[$quien].($nota ? ": ".$nota : ""));
+        if ($estado === "confirmada"){ $this->sincronizar_evento($smer_id); }
+        return $estado;
     }
 
     /* Nota de seguimiento (de la agencia, Mercadeo o quien confirma) */
@@ -463,6 +602,15 @@ class Mercadeo extends Conectar {
         return in_array($s["smer_estado"], array("confirmada", "reprogramada", "entregada", "completada"), true) && self::con_vistos($s) ? "aceptada" : null;
     }
 
+    /* Se le llamó al solicitante y no contestó: queda el intento (la solicitud sigue "por llamar"). Devuelve el número de intento. */
+    public function llamada_sin_respuesta($smer_id, $usu_id){
+        $n = 1 + (int)$this->fila("SELECT COUNT(*) AS n FROM td_solicitud_mercadeo_seguimiento WHERE smer_id = ? AND smseg_tipo = 'llamada' AND smseg_estado = 'no_contesto'",
+                                  array((int)$smer_id))["n"];
+        $this->anotar($smer_id, $usu_id, "llamada", "no_contesto", "Se llamó al solicitante y no contestó (intento ".$n." de ".self::MAX_INTENTOS.")"
+                       .($n >= self::MAX_INTENTOS ? ". Falta llamar al contacto de respaldo." : "."));
+        return $n;
+    }
+
     /* El solicitante contestó la llamada y se le informó el resultado. Una vez por resultado: devuelve false si ya estaba. */
     public function llamada_contestada($smer_id, $usu_id, $resultado){
         return $this->ejecutar("INSERT INTO td_solicitud_mercadeo_seguimiento (smer_id, usu_id, smseg_tipo, smseg_estado, smseg_texto)
@@ -473,9 +621,17 @@ class Mercadeo extends Conectar {
                   (int)$smer_id, $resultado)) > 0;
     }
 
-    /* ¿Tiene los tres vistos buenos? */
+    /* Vistos buenos que necesita según lo que piden ("prestacion,donacion" -> mercadeo y gerencia) */
+    public static function requeridos($apoyos){
+        $lista = array_filter(explode(",", (string)$apoyos));
+        return array_keys(array_filter(self::APROBACION, function ($suyos) use ($lista){ return (bool)array_intersect($suyos, $lista); }));
+    }
+
+    /* ¿Tiene todos los vistos buenos que le tocan? */
     public static function con_vistos(array $s){
-        foreach (array_keys(self::VISTOS) as $q){ if (empty($s["vb_".$q."_usu"])){ return false; } }
+        $req = self::requeridos($s["smer_apoyos"]);
+        if (!$req){ return false; }
+        foreach ($req as $q){ if (empty($s["vb_".$q."_usu"])){ return false; } }
         return true;
     }
 

@@ -3,6 +3,7 @@
     "description": "HelpDesk Cooperativa Copeba",
     "type": "project",
     "require": {
-        "phpmailer/phpmailer": "^7.2"
+        "phpmailer/phpmailer": "^7.2",
+        "dompdf/dompdf": "^3.1"
     }
 }

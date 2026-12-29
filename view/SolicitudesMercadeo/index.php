@@ -1,7 +1,8 @@
 <?php
     /* Solicitudes a Mercadeo.
        - Actividad: lo que pide una institución, persona o grupo de fuera. La registra Atención al
-         Asociado con la carta en PDF; la confirman Jefe de Agencia, Gerencia y Mercadeo.
+         Asociado con la carta en PDF; la aprueba el encargado de Mercadeo (en patrocinio, donación
+         y presencia elige con permiso de qué usuario de Gerencia) o, en eso, también Administración.
        - Trabajo: pedido interno a Mercadeo (diseño, publicidad).
        Quien registra ve las suyas y las de su agencia; Mercadeo y Gerencia ven todas. */
     require_once("../../config/conexion.php");
@@ -32,9 +33,15 @@
                 </div>
             </header>
 
-            <p class="cp-ayuda-caja">Registra aquí lo que una <b>institución, persona o grupo</b> pide a la cooperativa para una actividad (prestación de equipo, patrocinio, donación, promotor o presencia), con su carta en PDF. La confirman el <b>Jefe de Agencia</b>, <b>Gerencia</b> y <b>Mercadeo</b>. También puedes pedir a Mercadeo un <b>trabajo</b> interno (diseño o publicidad).</p>
+            <p class="cp-ayuda-caja">Registra aquí lo que una <b>institución, persona o grupo</b> pide a la cooperativa para una actividad (prestación de equipo, patrocinio, donación, promotor o presencia), con su carta en PDF. La aprueba el <b>encargado de Mercadeo</b>. Si piden patrocinio, donación o presencia, elige con permiso de qué usuario de Gerencia (o lo aprueba <b>Administración</b>). También puedes pedir a Mercadeo un <b>trabajo</b> interno (diseño o publicidad).</p>
 
+            <!-- Lista o calendario del mes (con los mismos datos) -->
+            <div class="cp-pestanas-pagina" id="vista_sel">
+                <button type="button" class="activa" data-vista="lista" aria-pressed="true">Lista</button>
+                <button type="button" data-vista="calendario" aria-pressed="false">Calendario</button>
+            </div>
             <div id="lista"></div>
+            <section class="cp-calmes" id="calendario" aria-label="Calendario de actividades" hidden></section>
         </div>
     </div>
 
@@ -91,6 +98,12 @@
                     </div>
                 </div>
 
+                <div class="cp-campo" data-para="donacion">
+                    <label for="nv_monto">Monto de la donación en quetzales (opcional)</label>
+                    <span class="cp-moneda"><input type="text" class="cp-control" id="nv_monto" name="monto" maxlength="15" inputmode="decimal" autocomplete="off" placeholder="1,500.00" aria-describedby="nv_monto_ayuda"></span>
+                    <small class="cp-suave cp-bloque" id="nv_monto_ayuda">Si piden cosas y no dinero, déjalo vacío y explícalo en la descripción.</small>
+                </div>
+
                 <div class="cp-campo" data-para="promotor">
                     <label for="nv_promotores">Promotor que va <span class="cp-obligatorio" id="nv_promotores_ob" aria-hidden="true">*</span></label>
                     <select class="cp-control" id="nv_promotores" name="promotores" multiple></select>
@@ -116,6 +129,14 @@
         </form>
     </dialog>
 
+    <!-- Detalle de una solicitud -->
+    <dialog class="cp-dialogo cp-dialogo-ancho" id="dlg_detalle" aria-labelledby="det_titulo">
+        <header><h2 id="det_titulo"></h2><p id="det_sub"></p></header>
+        <div class="cp-dialogo-cuerpo" id="det_cuerpo"></div>
+        <footer id="det_acciones"></footer>
+    </dialog>
+
+    <!-- Ventanas que se abren encima del detalle: van después de él para quedar por delante -->
     <!-- Reprogramar -->
     <dialog class="cp-dialogo" id="dlg_reprogramar" aria-labelledby="dlg_rep_t">
         <form id="form_reprogramar" method="dialog" novalidate>
@@ -139,11 +160,19 @@
         </form>
     </dialog>
 
-    <!-- Detalle de una solicitud -->
-    <dialog class="cp-dialogo cp-dialogo-ancho" id="dlg_detalle" aria-labelledby="det_titulo">
-        <header><h2 id="det_titulo"></h2><p id="det_sub"></p></header>
-        <div class="cp-dialogo-cuerpo" id="det_cuerpo"></div>
-        <footer id="det_acciones"></footer>
+    <!-- Visto bueno de Administración que da el encargado de Mercadeo: con permiso de quién -->
+    <dialog class="cp-dialogo" id="dlg_permiso" aria-labelledby="dlg_pm_t">
+        <form id="form_permiso" method="dialog" novalidate>
+            <header><h2 id="dlg_pm_t">Visto bueno</h2><p>Patrocinio, donación o presencia: elige con permiso de qué usuario lo apruebas.</p></header>
+            <div class="cp-dialogo-cuerpo">
+                <div class="cp-campo"><label for="pm_usuario">Con permiso de <span class="cp-obligatorio" aria-hidden="true">*</span></label><select id="pm_usuario" name="autoriza_id"></select></div>
+                <p class="cp-suave" id="pm_vacio" hidden>No hay usuarios de Gerencia que puedan autorizarlo. Pide a Informática que revise el área Gerencia en <b>Usuarios</b>.</p>
+            </div>
+            <footer>
+                <button type="button" class="cp-btn cp-btn-borde" data-cerrar>Cancelar</button>
+                <button type="submit" class="cp-btn cp-btn-primario">Dar visto bueno</button>
+            </footer>
+        </form>
     </dialog>
 
     <?php require_once("../MainJs/js.php");?>
